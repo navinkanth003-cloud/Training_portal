@@ -1,0 +1,55 @@
+spring:
+  application:
+    name: ptms-backend
+  profiles:
+    active: dev
+
+management:
+  health:
+    mail:
+      enabled: false
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        format_sql: true
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+    default-property-inclusion: non_null
+
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
+
+server:
+  port: 8080
+  servlet:
+    context-path: /
+
+springdoc:
+  api-docs:
+    path: /api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:Y2hhbmdlLXRoaXMtdG8tYS12ZXJ5LWxvbmctc2VjcmV0LWtleS1pbi1wcm9kdWN0aW9uLWVudmlyb25tZW50LW1pbi0yNTYtYml0cw==}
+    access-token-expiration-ms: ${JWT_EXPIRATION_MS:3600000}
+    refresh-token-expiration-ms: ${JWT_REFRESH_EXPIRATION_MS:604800000}
+  cors:
+    allowed-origins: http://localhost,http://localhost:80,http://localhost:5173,http://localhost:3000
