@@ -1,5 +1,6 @@
 package com.ptms.user;
 
+import com.ptms.audit.AuditService;
 import com.ptms.college.College;
 import com.ptms.college.CollegeRepository;
 import com.ptms.common.exception.DuplicateResourceException;
@@ -11,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.security.SecureRandom;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
@@ -25,10 +27,23 @@ public class UserService {
     private final UserRoleRepository userRoleRepository;
     private final CollegeRepository collegeRepository;
     private final PasswordEncoder passwordEncoder;
+    private final AuditService auditService;
+    private final SecureRandom random = new SecureRandom();
 
     @Transactional(readOnly = true)
     public Page<UserDto.Response> getAllUsers(Pageable pageable) {
         return userRepository.findAll(pageable).map(this::mapToResponse);
+    }
+
+    @Transactional
+    public String issueTemporaryPassword(UUID userId, UUID actorId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + userId));
+        String temporary = "Reset@" + (100000 + random.nextInt(900000));
+        user.setPasswordHash(passwordEncoder.encode(temporary));
+        userRepository.save(user);
+        auditService.record(actorId, "PASSWORD_ISSUED", "USER", userId, "Temporary password issued for " + user.getEmail());
+        return temporary;
     }
 
     @Transactional(readOnly = true)
@@ -56,7 +71,8 @@ public class UserService {
         User savedUser = userRepository.save(user);
 
         if (request.role() != null) {
-            Role role = roleRepository.findByRoleName(request.role())
+            String roleName = "COLLEGE_ADMIN".equals(request.role()) ? "VENDOR_ADMIN" : request.role();
+            Role role = roleRepository.findByRoleName(roleName)
                     .orElseThrow(() -> new ResourceNotFoundException("Role not found: " + request.role()));
 
             College college = null;

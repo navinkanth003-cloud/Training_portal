@@ -2,6 +2,7 @@ package com.ptms.batch;
 
 import com.ptms.auth.CustomUserDetails;
 import com.ptms.common.ApiResponse;
+import com.ptms.common.TeachingScope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -24,22 +25,27 @@ import java.util.UUID;
 public class BatchController {
 
     private final BatchService batchService;
+    private final TeachingScope teachingScope;
 
     @GetMapping
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
     @Operation(summary = "Get batches with optional programme filter")
     public ResponseEntity<ApiResponse<Page<BatchDto.Response>>> getBatches(
             @RequestParam(required = false) UUID programmeId,
-            Pageable pageable
+            Pageable pageable,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
-        return ResponseEntity.ok(ApiResponse.success(batchService.getBatches(programmeId, pageable)));
+        return ResponseEntity.ok(ApiResponse.success(batchService.getBatches(programmeId, pageable, teachingScope.allowedBatchIds(user))));
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
     @Operation(summary = "Get batch by ID")
-    public ResponseEntity<ApiResponse<BatchDto.Response>> getBatchById(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success(batchService.getBatchById(id)));
+    public ResponseEntity<ApiResponse<BatchDto.Response>> getBatchById(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(batchService.getBatchById(id, teachingScope.allowedBatchIds(user))));
     }
 
     @PostMapping
@@ -79,7 +85,10 @@ public class BatchController {
     @GetMapping("/{id}/students")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
     @Operation(summary = "Get active students enrolled in a batch")
-    public ResponseEntity<ApiResponse<List<BatchDto.EnrolmentResponse>>> getBatchStudents(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success(batchService.getBatchStudents(id)));
+    public ResponseEntity<ApiResponse<List<BatchDto.EnrolmentResponse>>> getBatchStudents(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(batchService.getBatchStudents(id, teachingScope.allowedBatchIds(user))));
     }
 }

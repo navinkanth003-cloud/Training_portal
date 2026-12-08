@@ -12,6 +12,7 @@ import com.ptms.user.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,6 +21,7 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -36,17 +38,24 @@ public class BatchService {
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
-    public Page<BatchDto.Response> getBatches(UUID programmeId, Pageable pageable) {
-        if (programmeId != null) {
-            return batchRepository.findByProgrammeId(programmeId, pageable).map(this::mapToResponse);
-        }
-        return batchRepository.findAll(pageable).map(this::mapToResponse);
+    public Page<BatchDto.Response> getBatches(UUID programmeId, Pageable pageable, Set<UUID> allowed) {
+        List<Batch> batches = programmeId != null ? batchRepository.findByProgrammeId(programmeId) : batchRepository.findAll();
+        List<BatchDto.Response> visible = batches.stream()
+                .filter(batch -> allowed == null || allowed.contains(batch.getId()))
+                .map(this::mapToResponse)
+                .toList();
+        int start = (int) Math.min(pageable.getOffset(), visible.size());
+        int end = Math.min(start + pageable.getPageSize(), visible.size());
+        return new PageImpl<>(visible.subList(start, end), pageable, visible.size());
     }
 
     @Transactional(readOnly = true)
-    public BatchDto.Response getBatchById(UUID id) {
+    public BatchDto.Response getBatchById(UUID id, Set<UUID> allowed) {
         Batch batch = batchRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Batch not found with id: " + id));
+        if (allowed != null && !allowed.contains(batch.getId())) {
+            throw new BusinessException("That record is outside the batches you can access");
+        }
         return mapToResponse(batch);
     }
 
@@ -185,7 +194,10 @@ public class BatchService {
     }
 
     @Transactional(readOnly = true)
-    public List<BatchDto.EnrolmentResponse> getBatchStudents(UUID batchId) {
+    public List<BatchDto.EnrolmentResponse> getBatchStudents(UUID batchId, Set<UUID> allowed) {
+        if (allowed != null && !allowed.contains(batchId)) {
+            throw new BusinessException("That record is outside the batches you can access");
+        }
         return enrolmentRepository.findActiveWithStudentByBatchId(batchId).stream()
                 .map(be -> new BatchDto.EnrolmentResponse(
                         be.getId(),

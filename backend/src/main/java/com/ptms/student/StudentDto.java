@@ -69,6 +69,28 @@ public class StudentDto {
             String errorMessage
     ) {}
 
+    public record MeResponse(
+            UUID id,
+            String registerNumber,
+            String fullName,
+            String email,
+            String phone,
+            String department,
+            Integer yearOfStudy,
+            String section,
+            UUID batchId,
+            String batchName,
+            String programmeName
+    ) {}
+
+    public record ImportPreview(
+            int total,
+            int ready,
+            int duplicates,
+            int invalid,
+            List<ImportRow> rows
+    ) {}
+
     public record ImportResult(
             int totalProcessed,
             int totalCreated,

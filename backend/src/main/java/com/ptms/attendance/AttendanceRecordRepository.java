@@ -19,7 +19,7 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
     @Query("SELECT COUNT(ar) FROM AttendanceRecord ar WHERE ar.student.id = :studentId AND ar.status IN ('PRESENT', 'LATE')")
     long countAttendedSessions(@Param("studentId") UUID studentId);
 
-    @Query("SELECT COUNT(ar) FROM AttendanceRecord ar WHERE ar.student.id = :studentId")
+    @Query("SELECT COUNT(ar) FROM AttendanceRecord ar WHERE ar.student.id = :studentId AND ar.status <> 'EXCUSED'")
     long countTotalMarkedSessions(@Param("studentId") UUID studentId);
 
     @Query("SELECT ar FROM AttendanceRecord ar JOIN FETCH ar.student s JOIN FETCH s.user WHERE ar.session.id = :sessionId")

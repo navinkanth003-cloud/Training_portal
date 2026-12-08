@@ -16,6 +16,11 @@ import { AssignmentListPage } from '@/pages/assignments/assignment-list';
 import { AssessmentListPage } from '@/pages/assessments/assessment-list';
 import { FeedbackDashboardPage } from '@/pages/feedback/feedback-dashboard';
 import { ReportsPage } from '@/pages/reports/reports';
+import { SupportPage } from '@/pages/support/support-page';
+import { AuditPage } from '@/pages/audit/audit-page';
+import { SkillProgressPage } from '@/pages/progress/skill-progress';
+import { CertificatesPage } from '@/pages/certificates/certificates-page';
+import { RecognitionPage } from '@/pages/recognition/recognition-page';
 import { NotFoundPage } from '@/pages/not-found';
 import { useAuth } from '@/hooks/use-auth';
 
@@ -68,6 +73,11 @@ export const AppRoutes: React.FC = () => {
         <Route path="assessments" element={<AssessmentListPage />} />
         <Route path="feedback" element={<FeedbackDashboardPage />} />
         <Route path="reports" element={<ReportsPage />} />
+        <Route path="support" element={<SupportPage />} />
+        <Route path="audit" element={<AuditPage />} />
+        <Route path="progress" element={<SkillProgressPage />} />
+        <Route path="certificates" element={<CertificatesPage />} />
+        <Route path="recognition" element={<RecognitionPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>

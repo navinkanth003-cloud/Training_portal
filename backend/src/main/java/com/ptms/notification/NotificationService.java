@@ -1,5 +1,6 @@
 package com.ptms.notification;
 
+import com.ptms.batch.BatchEnrolmentRepository;
 import com.ptms.user.User;
 import com.ptms.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
+    private final BatchEnrolmentRepository enrolmentRepository;
 
     @Transactional(readOnly = true)
     public List<NotificationDto.Response> getUserNotifications(UUID userId) {
@@ -48,6 +50,22 @@ public class NotificationService {
                 .build();
 
         notificationRepository.save(notification);
+    }
+
+    @Transactional
+    public int announce(UUID batchId, String title, String message) {
+        var enrolments = batchId == null
+                ? enrolmentRepository.findAll().stream().filter(item -> "ACTIVE".equals(item.getStatus())).toList()
+                : enrolmentRepository.findActiveWithStudentByBatchId(batchId);
+        enrolments.forEach(enrolment -> createNotification(
+                enrolment.getStudent().getUser().getId(),
+                title,
+                message,
+                "ANNOUNCEMENT",
+                "BATCH",
+                batchId
+        ));
+        return enrolments.size();
     }
 
     private NotificationDto.Response mapToResponse(Notification n) {

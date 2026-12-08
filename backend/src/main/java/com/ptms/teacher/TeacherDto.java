@@ -60,6 +60,17 @@ public class TeacherDto {
             String status
     ) {}
 
+    public record RosterStudent(
+            UUID id,
+            String registerNumber,
+            String fullName,
+            String email,
+            String department,
+            Integer yearOfStudy,
+            String batchName,
+            String status
+    ) {}
+
     public record AvailabilityResponse(
             UUID id,
             UUID teacherId,

@@ -24,16 +24,16 @@ export const StatCard: React.FC<StatCardProps> = ({
   className,
 }) => {
   return (
-    <Card className={cn('overflow-hidden transition-all hover:shadow-md', className)}>
+    <Card className={cn('overflow-hidden', className)}>
       <CardContent className="p-6">
         <div className="flex items-center justify-between">
-          <p className="text-sm font-medium text-muted-foreground">{title}</p>
-          <div className="rounded-lg bg-primary/10 p-2.5 text-primary">
-            <Icon className="h-5 w-5" />
+          <p className="text-[13px] font-medium text-muted-foreground">{title}</p>
+          <div className="rounded-lg bg-accent p-2.5 text-primary">
+            <Icon className="h-4 w-4" />
           </div>
         </div>
         <div className="mt-4">
-          <h3 className="text-3xl font-bold tracking-tight text-foreground">{value}</h3>
+          <h3 className="text-[26px] font-semibold tabular-nums tracking-tight text-foreground">{value}</h3>
           {description && (
             <p className="text-xs text-muted-foreground mt-1">{description}</p>
           )}
@@ -42,7 +42,7 @@ export const StatCard: React.FC<StatCardProps> = ({
               <span
                 className={cn(
                   'font-medium',
-                  trend.isPositive ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'
+                  trend.isPositive ? 'text-success' : 'text-destructive'
                 )}
               >
                 {trend.isPositive ? '+' : ''}

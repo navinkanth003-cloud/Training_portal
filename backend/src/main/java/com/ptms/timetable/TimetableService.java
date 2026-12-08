@@ -1,7 +1,10 @@
 package com.ptms.timetable;
 
 import com.ptms.batch.Batch;
+import com.ptms.student.StudentRepository;
+import com.ptms.batch.BatchEnrolmentRepository;
 import com.ptms.batch.BatchRepository;
+import com.ptms.notification.NotificationService;
 import com.ptms.common.exception.BusinessException;
 import com.ptms.common.exception.ResourceNotFoundException;
 import com.ptms.curriculum.CurriculumModule;
@@ -14,8 +17,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -30,21 +35,31 @@ public class TimetableService {
     private final CurriculumModuleRepository moduleRepository;
     private final ClassroomRepository classroomRepository;
     private final TeacherRepository teacherRepository;
+    private final BatchEnrolmentRepository enrolmentRepository;
+    private final StudentRepository studentRepository;
+    private final NotificationService notificationService;
 
     @Transactional(readOnly = true)
-    public List<TimetableDto.SessionResponse> getSessions(UUID collegeId, UUID batchId, LocalDate fromDate, LocalDate toDate) {
-        if (collegeId == null && batchId == null) {
-            return sessionRepository.findAll().stream().map(this::mapToResponse).collect(Collectors.toList());
-        }
-        return sessionRepository.findSessions(collegeId, batchId, fromDate, toDate).stream()
+    public List<TimetableDto.SessionResponse> getSessions(UUID collegeId, UUID batchId, LocalDate fromDate, LocalDate toDate, Set<UUID> allowed) {
+        List<TrainingSession> sessions = collegeId == null
+                ? sessionRepository.findAll()
+                : sessionRepository.findSessions(collegeId, batchId, fromDate, toDate);
+        return sessions.stream()
+                .filter(session -> batchId == null || (session.getBatch() != null && batchId.equals(session.getBatch().getId())))
+                .filter(session -> allowed == null || (session.getBatch() != null && allowed.contains(session.getBatch().getId())))
+                .filter(session -> fromDate == null || !session.getSessionDate().isBefore(fromDate))
+                .filter(session -> toDate == null || !session.getSessionDate().isAfter(toDate))
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
     }
 
     @Transactional(readOnly = true)
-    public TimetableDto.SessionResponse getSessionById(UUID id) {
+    public TimetableDto.SessionResponse getSessionById(UUID id, Set<UUID> allowed) {
         TrainingSession session = sessionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Session not found with id: " + id));
+        if (allowed != null && (session.getBatch() == null || !allowed.contains(session.getBatch().getId()))) {
+            throw new BusinessException("That record is outside the batches you can access");
+        }
         return mapToResponse(session);
     }
 
@@ -148,13 +163,18 @@ public class TimetableService {
             }
         }
 
+        notifyBatch(batch, "Session scheduled",
+                (module != null ? module.getTitle() : "A class") + " is on " + savedSession.getSessionDate() + ".");
         return mapToResponse(savedSession);
     }
 
     @Transactional
-    public TimetableDto.SessionResponse updateSession(UUID id, TimetableDto.UpdateSessionRequest request) {
+    public TimetableDto.SessionResponse updateSession(UUID id, TimetableDto.UpdateSessionRequest request, Set<UUID> allowed) {
         TrainingSession session = sessionRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Session not found with id: " + id));
+        if (allowed != null && (session.getBatch() == null || !allowed.contains(session.getBatch().getId()))) {
+            throw new BusinessException("That record is outside the batches you can access");
+        }
 
         if (request.sessionDate() != null) session.setSessionDate(request.sessionDate());
         if (request.startTime() != null) session.setStartTime(request.startTime());
@@ -174,7 +194,39 @@ public class TimetableService {
             session.setClassroom(classroom);
         }
 
-        return mapToResponse(sessionRepository.save(session));
+        if (request.teacherIds() != null) {
+            teacherAssignmentRepository.deleteAll(new ArrayList<>(session.getTeacherAssignments()));
+            session.getTeacherAssignments().clear();
+            for (UUID teacherId : request.teacherIds()) {
+                Teacher teacher = teacherRepository.findById(teacherId)
+                        .orElseThrow(() -> new ResourceNotFoundException("Teacher not found with id: " + teacherId));
+                SessionTeacherAssignment assignment = SessionTeacherAssignment.builder()
+                        .session(session)
+                        .teacher(teacher)
+                        .assignmentType("PRIMARY")
+                        .build();
+                session.getTeacherAssignments().add(teacherAssignmentRepository.save(assignment));
+            }
+        }
+
+        TrainingSession saved = sessionRepository.save(session);
+        if (request.status() != null || request.sessionDate() != null || request.startTime() != null || request.teacherIds() != null) {
+            notifyBatch(saved.getBatch(), "Timetable updated",
+                    saved.getBatch().getBatchName() + " on " + saved.getSessionDate() + " is now " + saved.getStatus() + ".");
+        }
+        return mapToResponse(saved);
+    }
+
+    private void notifyBatch(Batch batch, String title, String message) {
+        enrolmentRepository.findActiveWithStudentByBatchId(batch.getId()).forEach(enrolment ->
+                notificationService.createNotification(
+                        enrolment.getStudent().getUser().getId(),
+                        title,
+                        message,
+                        "TIMETABLE",
+                        "BATCH",
+                        batch.getId()
+                ));
     }
 
     @Transactional(readOnly = true)
@@ -182,6 +234,39 @@ public class TimetableService {
         return sessionRepository.findByTeacherIdUpcoming(teacherId, LocalDate.now()).stream()
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public String calendar(UUID userId, boolean student, boolean teacher) {
+        List<TrainingSession> sessions;
+        if (student) {
+            var profile = studentRepository.findByUserId(userId).orElse(null);
+            var enrolment = profile == null ? java.util.Optional.<com.ptms.batch.BatchEnrolment>empty() : enrolmentRepository.findByStudentIdAndStatus(profile.getId(), "ACTIVE");
+            sessions = enrolment.map(item -> sessionRepository.findByBatchId(item.getBatch().getId())).orElse(List.of());
+        } else if (teacher) {
+            var trainer = teacherRepository.findByUserId(userId).orElse(null);
+            sessions = trainer == null ? List.of() : sessionRepository.findByTeacherId(trainer.getId());
+        } else {
+            sessions = sessionRepository.findAll();
+        }
+        DateTimeFormatter time = DateTimeFormatter.ofPattern("HHmmss");
+        StringBuilder ics = new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//PTMS//Training//EN\r\n");
+        for (TrainingSession session : sessions) {
+            if ("CANCELLED".equals(session.getStatus())) continue;
+            String start = session.getSessionDate().format(DateTimeFormatter.BASIC_ISO_DATE) + "T" + session.getStartTime().format(time);
+            String end = session.getSessionDate().format(DateTimeFormatter.BASIC_ISO_DATE) + "T" + session.getEndTime().format(time);
+            String summary = (session.getModule() != null ? session.getModule().getTitle() : "Training") + " " + session.getBatch().getBatchName();
+            String location = session.getClassroom() != null ? session.getClassroom().getRoomName() : "";
+            ics.append("BEGIN:VEVENT\r\n")
+                    .append("UID:").append(session.getId()).append("@ptms\r\n")
+                    .append("DTSTART:").append(start).append("\r\n")
+                    .append("DTEND:").append(end).append("\r\n")
+                    .append("SUMMARY:").append(summary.replace("\n", " ")).append("\r\n")
+                    .append("LOCATION:").append(location).append("\r\n")
+                    .append("END:VEVENT\r\n");
+        }
+        ics.append("END:VCALENDAR\r\n");
+        return ics.toString();
     }
 
     public TimetableDto.SessionResponse mapToResponse(TrainingSession session) {

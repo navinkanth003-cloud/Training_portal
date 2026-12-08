@@ -43,9 +43,36 @@ public class AssessmentAttempt extends BaseEntity {
     @Column(name = "total_score", precision = 10, scale = 2)
     private BigDecimal totalScore;
 
+    @Column(name = "trainer_comments", columnDefinition = "TEXT")
+    private String trainerComments;
+
+    @Column(name = "deadline_at")
+    private LocalDateTime deadlineAt;
+
+    @Column(name = "auto_submit_reason", length = 40)
+    private String autoSubmitReason;
+
+    @Column(name = "focus_count", nullable = false)
+    @Builder.Default
+    private Integer focusCount = 0;
+
+    @Column(name = "flagged", nullable = false)
+    @Builder.Default
+    private Boolean flagged = false;
+
+    @Column(name = "question_order", columnDefinition = "TEXT")
+    private String questionOrder;
+
+    @Column(name = "marked_review", columnDefinition = "TEXT")
+    private String markedReview;
+
+    @Column(name = "attempt_number", nullable = false)
+    @Builder.Default
+    private Integer attemptNumber = 1;
+
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default
-    private String status = "SUBMITTED"; // IN_PROGRESS, SUBMITTED, EVALUATED
+    private String status = "SUBMITTED"; // IN_PROGRESS, SUBMITTED, AUTO_SUBMITTED, EVALUATED
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "evaluated_by")

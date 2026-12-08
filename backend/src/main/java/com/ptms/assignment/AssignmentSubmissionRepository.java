@@ -12,4 +12,5 @@ public interface AssignmentSubmissionRepository extends JpaRepository<Assignment
     List<AssignmentSubmission> findByAssignmentId(UUID assignmentId);
     Optional<AssignmentSubmission> findByAssignmentIdAndStudentId(UUID assignmentId, UUID studentId);
     List<AssignmentSubmission> findByStudentId(UUID studentId);
+    long countByStatus(String status);
 }

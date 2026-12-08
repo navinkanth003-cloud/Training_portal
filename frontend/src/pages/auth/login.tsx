@@ -7,12 +7,19 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { GraduationCap, Loader2 } from 'lucide-react';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { apiClient, getErrorMessage } from '@/lib/axios';
 
 export const LoginPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showReset, setShowReset] = useState(false);
+  const [resetEmail, setResetEmail] = useState('');
+  const [resetCode, setResetCode] = useState('');
+  const [resetPasswordValue, setResetPasswordValue] = useState('');
+  const [resetMessage, setResetMessage] = useState('');
 
   const { login } = useAuth();
   const navigate = useNavigate();
@@ -42,13 +49,13 @@ export const LoginPage: React.FC = () => {
   };
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-muted/40 p-4">
-      <Card className="w-full max-w-md shadow-lg border">
+    <div className="flex min-h-screen items-center justify-center bg-background p-4">
+      <Card className="w-full max-w-md">
         <CardHeader className="text-center space-y-2">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
             <GraduationCap className="h-6 w-6" />
           </div>
-          <CardTitle className="text-2xl font-bold tracking-tight">PTMS Portal</CardTitle>
+          <CardTitle className="text-[26px] font-bold tracking-tight">PTMS Portal</CardTitle>
           <CardDescription>
             Placement Training Management System — Communication Skills Programme
           </CardDescription>
@@ -78,9 +85,9 @@ export const LoginPage: React.FC = () => {
             <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password">Password</Label>
-                <a href="#" className="text-xs text-primary hover:underline">
+                <button type="button" className="text-xs text-primary hover:underline" onClick={() => setShowReset(true)}>
                   Forgot password?
-                </a>
+                </button>
               </div>
               <Input
                 id="password"
@@ -107,22 +114,66 @@ export const LoginPage: React.FC = () => {
             </Button>
 
             <div className="w-full border-t pt-4 text-center">
-              <p className="text-xs text-muted-foreground mb-2">Quick Demo Accounts (Password: Admin@123 / Student@123):</p>
+              <p className="text-xs text-muted-foreground mb-2">Quick demo accounts. Password for every button below: Admin@123</p>
               <div className="flex flex-wrap justify-center gap-1.5">
                 <Button type="button" variant="outline" size="sm" className="text-xs h-7" onClick={() => fillDemo('admin@ptms.com')}>
-                  Vendor Admin
-                </Button>
-                <Button type="button" variant="outline" size="sm" className="text-xs h-7" onClick={() => fillDemo('college@ptms.com')}>
-                  College Admin
+                  Admin
                 </Button>
                 <Button type="button" variant="outline" size="sm" className="text-xs h-7" onClick={() => fillDemo('teacher@ptms.com')}>
                   Trainer
+                </Button>
+                <Button type="button" variant="outline" size="sm" className="text-xs h-7" onClick={() => fillDemo('aarav.sharma@ptms.com')}>
+                  Student
                 </Button>
               </div>
             </div>
           </CardFooter>
         </form>
       </Card>
+
+      <Dialog open={showReset} onOpenChange={setShowReset}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Reset password</DialogTitle>
+            <DialogDescription>
+              Ask for a one-time code. Outbound email is not configured, so a valid account sees the code here. It expires in 15 minutes and works once.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid gap-2">
+            <Label>Email</Label>
+            <Input value={resetEmail} onChange={(event) => setResetEmail(event.target.value)} />
+            <Button type="button" variant="outline" onClick={async () => {
+              setResetMessage('');
+              try {
+                const response = await apiClient.post('/auth/forgot-password', { email: resetEmail });
+                const data = response.data?.data;
+                setResetCode(data?.resetCode || '');
+                setResetMessage(data?.message || 'Request sent.');
+              } catch (err) {
+                setResetMessage(getErrorMessage(err));
+              }
+            }}>Send code</Button>
+            <Label>Code</Label>
+            <Input value={resetCode} onChange={(event) => setResetCode(event.target.value)} />
+            <Label>New password</Label>
+            <Input type="password" value={resetPasswordValue} onChange={(event) => setResetPasswordValue(event.target.value)} />
+            {resetMessage && <p className="text-sm">{resetMessage}</p>}
+          </div>
+          <DialogFooter>
+            <Button type="button" onClick={async () => {
+              setResetMessage('');
+              try {
+                await apiClient.post('/auth/reset-password', { email: resetEmail, code: resetCode, newPassword: resetPasswordValue });
+                setPassword(resetPasswordValue);
+                setEmail(resetEmail);
+                setShowReset(false);
+              } catch (err) {
+                setResetMessage(getErrorMessage(err));
+              }
+            }}>Update password</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

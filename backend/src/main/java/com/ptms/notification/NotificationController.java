@@ -5,6 +5,7 @@ import com.ptms.common.ApiResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,6 +31,17 @@ public class NotificationController {
         UUID userId = userDetails.getUserId();
         return ResponseEntity.ok(ApiResponse.success(notificationService.getUserNotifications(userId)));
     }
+
+    @PostMapping("/announce")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
+    @Operation(summary = "Send an announcement to a batch, or to every active student")
+    public ResponseEntity<ApiResponse<Integer>> announce(@RequestBody AnnounceRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(
+                notificationService.announce(request.batchId(), request.title(), request.message())
+        ));
+    }
+
+    public record AnnounceRequest(UUID batchId, String title, String message) {}
 
     @PutMapping("/{id}/read")
     @PreAuthorize("isAuthenticated()")

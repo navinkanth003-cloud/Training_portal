@@ -1,69 +1,149 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Card, CardContent } from '@/components/ui/card';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Banner } from '@/components/shared/banner';
 import { Link } from 'react-router-dom';
-import { Upload, Search, Filter, Plus } from 'lucide-react';
+import { Upload, Search, Plus } from 'lucide-react';
+import { apiGet, apiSend, DEFAULT_COLLEGE_ID, getErrorMessage, rowsOf, SpringPage, totalOf } from '@/lib/api';
+import { useAuth } from '@/hooks/use-auth';
+
+interface StudentRow {
+  id: string;
+  registerNumber: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  department?: string;
+  yearOfStudy?: number;
+  section?: string;
+  batchName?: string;
+  status: string;
+  userId?: string;
+}
 
 export const StudentListPage: React.FC = () => {
+  const { user, hasRole } = useAuth();
+  const canEdit = hasRole(['VENDOR_ADMIN', 'COLLEGE_ADMIN']);
   const [search, setSearch] = useState('');
+  const [department, setDepartment] = useState('ALL');
+  const [rows, setRows] = useState<StudentRow[]>([]);
+  const [total, setTotal] = useState(0);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<StudentRow | null>(null);
+  const [summary, setSummary] = useState<string>('');
+  const [notes, setNotes] = useState<{ id: string; body: string; authorName: string; createdAt?: string }[]>([]);
+  const [note, setNote] = useState('');
+  const [form, setForm] = useState({ registerNumber: '', fullName: '', email: '', phone: '', department: 'CSE', yearOfStudy: '3', section: 'A' });
 
-  // Sample student list for 400-student model
-  const mockStudents = [
-    { id: '1', regNo: 'REG2026001', name: 'Aarav Sharma', email: 'aarav.sharma@college.edu', dept: 'CSE', year: 3, batch: 'Batch A', status: 'ACTIVE' },
-    { id: '2', regNo: 'REG2026002', name: 'Ananya Verma', email: 'ananya.verma@college.edu', dept: 'ECE', year: 3, batch: 'Batch A', status: 'ACTIVE' },
-    { id: '3', regNo: 'REG2026003', name: 'Rohan Patel', email: 'rohan.patel@college.edu', dept: 'MECH', year: 3, batch: 'Batch B', status: 'ACTIVE' },
-    { id: '4', regNo: 'REG2026004', name: 'Priya Nair', email: 'priya.nair@college.edu', dept: 'IT', year: 3, batch: 'Batch B', status: 'ACTIVE' },
-    { id: '5', regNo: 'REG2026005', name: 'Vikram Singh', email: 'vikram.singh@college.edu', dept: 'CIVIL', year: 3, batch: 'Batch C', status: 'ACTIVE' },
-    { id: '6', regNo: 'REG2026006', name: 'Sneha Rao', email: 'sneha.rao@college.edu', dept: 'CSE', year: 3, batch: 'Batch C', status: 'ACTIVE' },
-  ];
+  const load = async () => {
+    try {
+      if (hasRole('TEACHER')) {
+        const roster = await apiGet<StudentRow[]>('/teachers/me/students');
+        const filtered = (roster ?? []).filter((student) => {
+          const query = search.trim().toLowerCase();
+          const matchesQuery = !query || `${student.fullName} ${student.registerNumber} ${student.email}`.toLowerCase().includes(query);
+          const matchesDepartment = department === 'ALL' || student.department === department;
+          return matchesQuery && matchesDepartment;
+        });
+        setRows(filtered);
+        setTotal(filtered.length);
+        setError('');
+        return;
+      }
+      const page = await apiGet<SpringPage<StudentRow>>('/students', {
+        page: 0,
+        size: 50,
+        search: search || undefined,
+        department: department === 'ALL' ? undefined : department,
+      });
+      setRows(rowsOf(page));
+      setTotal(totalOf(page));
+      setError('');
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
 
-  const filtered = mockStudents.filter(
-    (s) =>
-      s.name.toLowerCase().includes(search.toLowerCase()) ||
-      s.regNo.toLowerCase().includes(search.toLowerCase()) ||
-      s.email.toLowerCase().includes(search.toLowerCase())
-  );
+  useEffect(() => {
+    load();
+  }, [department]);
+
+  const createStudent = async () => {
+    setNotice('');
+    try {
+      await apiSend('post', '/students', {
+        collegeId: user?.collegeId || DEFAULT_COLLEGE_ID,
+        ...form,
+        yearOfStudy: Number(form.yearOfStudy),
+      });
+      setNotice(`${form.fullName} can sign in with Student@123.`);
+      setOpen(false);
+      setForm({ registerNumber: '', fullName: '', email: '', phone: '', department: 'CSE', yearOfStudy: '3', section: 'A' });
+      await load();
+    } catch (err) {
+      setError(getErrorMessage(err));
+    }
+  };
+
+  const viewStudent = async (student: StudentRow) => {
+    setSelected(student);
+    setSummary('Loading attendance...');
+    try {
+      const [result, staffNotes] = await Promise.all([
+        apiGet<{ attendancePercentage: number; attendedSessions: number; totalSessions: number }>(`/attendance/students/${student.id}/summary`),
+        apiGet<{ id: string; body: string; authorName: string; createdAt?: string }[]>(`/students/${student.id}/notes`),
+      ]);
+      setNotes(staffNotes ?? []);
+      setNote('');
+      setSummary(`${result.attendancePercentage?.toFixed?.(1) ?? result.attendancePercentage}% attendance (${result.attendedSessions} of ${result.totalSessions} sessions).`);
+    } catch (err) {
+      setSummary(getErrorMessage(err));
+    }
+  };
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Student Directory"
-        description="Manage enrolled students, batch assignments, and performance records."
-      >
-        <Link to="/students/import">
-          <Button variant="outline" size="sm">
-            <Upload className="mr-2 h-4 w-4" /> Bulk Import (Excel/CSV)
-          </Button>
-        </Link>
-        <Button size="sm">
-          <Plus className="mr-2 h-4 w-4" /> Add Student
-        </Button>
+      <PageHeader title="Students" description={hasRole('TEACHER') ? 'Only the students in batches on your timetable. A student taught by another trainer is not listed here.' : 'Enrolment, batch, and attendance for this college.'}>
+        {canEdit && (
+          <Link to="/students/import">
+            <Button variant="outline" size="sm"><Upload className="mr-2 h-4 w-4" /> Bulk Import (Excel/CSV)</Button>
+          </Link>
+        )}
+        {canEdit && (
+          <Button size="sm" onClick={() => setOpen(true)}><Plus className="mr-2 h-4 w-4" /> Add Student</Button>
+        )}
       </PageHeader>
+      <Banner error={error} notice={notice} />
 
       <Card>
         <CardContent className="p-4 space-y-4">
-          <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
-            <div className="relative w-full sm:w-80">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <div className="relative w-full lg:max-w-sm">
               <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search by name, reg number, email..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="pl-9"
-              />
+              <Input placeholder="Name, register number, or email" value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && load()} className="pl-9" aria-label="Search students" />
             </div>
-            <div className="flex items-center gap-2 w-full sm:w-auto">
-              <Button variant="outline" size="sm">
-                <Filter className="mr-2 h-4 w-4" /> Filters
-              </Button>
-              <span className="text-xs text-muted-foreground font-medium">
-                Showing {filtered.length} of 400 Students
-              </span>
-            </div>
+            <Select value={department} onValueChange={setDepartment}>
+              <SelectTrigger className="w-full sm:w-48" aria-label="Department"><SelectValue placeholder="Department" /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All departments</SelectItem>
+                <SelectItem value="CSE">CSE</SelectItem>
+                <SelectItem value="ECE">ECE</SelectItem>
+                <SelectItem value="IT">IT</SelectItem>
+                <SelectItem value="MECH">MECH</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button size="sm" onClick={load}>Search</Button>
+            <span className="text-xs font-medium text-muted-foreground lg:ml-auto">Showing {rows.length} of {total}</span>
           </div>
 
           <div className="rounded-md border overflow-x-auto">
@@ -81,21 +161,18 @@ export const StudentListPage: React.FC = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filtered.map((s) => (
-                  <TableRow key={s.id}>
-                    <TableCell className="font-mono text-xs font-semibold">{s.regNo}</TableCell>
-                    <TableCell className="font-medium text-sm">{s.name}</TableCell>
-                    <TableCell className="text-xs text-muted-foreground">{s.email}</TableCell>
-                    <TableCell className="text-xs">{s.dept}</TableCell>
-                    <TableCell className="text-xs">Year {s.year}</TableCell>
-                    <TableCell className="text-xs font-semibold">{s.batch}</TableCell>
-                    <TableCell>
-                      <StatusBadge status={s.status} />
-                    </TableCell>
+                {rows.length === 0 && <TableRow><TableCell colSpan={8} className="text-sm text-muted-foreground">{hasRole('TEACHER') ? 'No students yet. An admin schedules you on a batch, and every student in those batches is listed here.' : 'No students match this search.'}</TableCell></TableRow>}
+                {rows.map((student) => (
+                  <TableRow key={student.id}>
+                    <TableCell className="font-mono text-xs font-semibold">{student.registerNumber}</TableCell>
+                    <TableCell className="font-medium text-sm">{student.fullName}</TableCell>
+                    <TableCell className="text-xs text-muted-foreground">{student.email}</TableCell>
+                    <TableCell className="text-xs">{student.department}</TableCell>
+                    <TableCell className="text-xs">Year {student.yearOfStudy}</TableCell>
+                    <TableCell className="text-xs font-semibold">{student.batchName || 'Unassigned'}</TableCell>
+                    <TableCell><StatusBadge status={student.status} /></TableCell>
                     <TableCell className="text-right">
-                      <Button variant="ghost" size="sm" className="h-8 text-xs">
-                        View
-                      </Button>
+                      <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => viewStudent(student)}>View</Button>
                     </TableCell>
                   </TableRow>
                 ))}
@@ -104,6 +181,71 @@ export const StudentListPage: React.FC = () => {
           </div>
         </CardContent>
       </Card>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>Add student</DialogTitle></DialogHeader>
+          <div className="grid gap-3">
+            <Label>Register number</Label>
+            <Input value={form.registerNumber} onChange={(e) => setForm({ ...form, registerNumber: e.target.value })} />
+            <Label>Full name</Label>
+            <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
+            <Label>Email</Label>
+            <Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
+            <Label>Phone</Label>
+            <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <Label>Department</Label>
+            <Input value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })} />
+            <div className="grid grid-cols-2 gap-3">
+              <div><Label>Year</Label><Input value={form.yearOfStudy} onChange={(e) => setForm({ ...form, yearOfStudy: e.target.value })} /></div>
+              <div><Label>Section</Label><Input value={form.section} onChange={(e) => setForm({ ...form, section: e.target.value })} /></div>
+            </div>
+          </div>
+          <DialogFooter><Button onClick={createStudent}>Save student</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={Boolean(selected)} onOpenChange={(value) => !value && setSelected(null)}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{selected?.fullName}</DialogTitle></DialogHeader>
+          <div className="space-y-1 text-sm">
+            <p>{selected?.registerNumber} • {selected?.email}</p>
+            <p>{selected?.department} • Year {selected?.yearOfStudy} • {selected?.batchName || 'No batch yet'}</p>
+            <p className="text-muted-foreground">{summary}</p>
+            <p className="pt-2 font-medium">Staff notes</p>
+            <p className="text-muted-foreground">Students cannot see these notes.</p>
+            {notes.length === 0 && <p className="text-muted-foreground">No note yet.</p>}
+            {notes.map((item) => (
+              <p key={item.id}>{item.body} — {item.authorName}</p>
+            ))}
+            <Textarea value={note} placeholder="Private note for staff" onChange={(event) => setNote(event.target.value)} />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" disabled={!selected || !note.trim()} onClick={async () => {
+              if (!selected) return;
+              try {
+                const saved = await apiSend<{ id: string; body: string; authorName: string; createdAt?: string }>('post', `/students/${selected.id}/notes`, { body: note });
+                setNotes((current) => [saved, ...current]);
+                setNote('');
+              } catch (err) {
+                setSummary(getErrorMessage(err));
+              }
+            }}>Save note</Button>
+            <Link to="/attendance"><Button variant="outline">Open attendance</Button></Link>
+            {hasRole(['VENDOR_ADMIN', 'COLLEGE_ADMIN']) && selected?.userId && (
+              <Button onClick={async () => {
+                try {
+                  const password = await apiSend<string>('post', `/users/${selected.userId}/temporary-password`);
+                  setNotice(`Temporary password for ${selected.email}: ${password}. Share it once and ask them to change it.`);
+                  setSelected(null);
+                } catch (err) {
+                  setSummary(getErrorMessage(err));
+                }
+              }}>Issue temporary password</Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

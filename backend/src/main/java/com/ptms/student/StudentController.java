@@ -12,7 +12,10 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import com.ptms.auth.CustomUserDetails;
+import com.ptms.common.TeachingScope;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -26,6 +29,7 @@ import java.util.UUID;
 public class StudentController {
 
     private final StudentService studentService;
+    private final TeachingScope teachingScope;
 
     @GetMapping
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
@@ -35,16 +39,47 @@ public class StudentController {
             @RequestParam(required = false) String department,
             @RequestParam(required = false) Integer year,
             @RequestParam(required = false) String search,
-            Pageable pageable
+            Pageable pageable,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
-        return ResponseEntity.ok(ApiResponse.success(studentService.getStudents(collegeId, department, year, search, pageable)));
+        return ResponseEntity.ok(ApiResponse.success(studentService.getStudents(collegeId, department, year, search, pageable, teachingScope.allowedBatchIds(user))));
+    }
+
+    @GetMapping("/me")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Get the signed-in student profile and batch")
+    public ResponseEntity<ApiResponse<StudentDto.MeResponse>> getCurrentStudent(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(studentService.getCurrentStudent(userDetails.getUserId())));
+    }
+
+    @GetMapping("/me/skills")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Skill scores recorded for the signed-in student")
+    public ResponseEntity<ApiResponse<java.util.List<StudentService.SkillScore>>> skills(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(studentService.skillsForCurrentStudent(userDetails.getUserId())));
+    }
+
+    @GetMapping("/me/comparison")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Pre-training and post-training scores for the signed-in student")
+    public ResponseEntity<ApiResponse<StudentService.Comparison>> comparison(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(studentService.comparisonForCurrentStudent(userDetails.getUserId())));
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER') or #id == authentication.principal.userId")
     @Operation(summary = "Get student by ID")
-    public ResponseEntity<ApiResponse<StudentDto.Response>> getStudentById(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success(studentService.getStudentById(id)));
+    public ResponseEntity<ApiResponse<StudentDto.Response>> getStudentById(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(studentService.getStudentById(id, teachingScope.allowedBatchIds(user))));
     }
 
     @PostMapping
@@ -61,14 +96,26 @@ public class StudentController {
         return ResponseEntity.ok(ApiResponse.success(studentService.updateStudent(id, request)));
     }
 
+    @PostMapping(value = "/import/preview", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
+    @Operation(summary = "Check an import file without creating accounts")
+    public ResponseEntity<ApiResponse<StudentDto.ImportPreview>> previewImport(
+            @RequestParam("collegeId") UUID collegeId,
+            @RequestParam("file") MultipartFile file
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(studentService.previewImport(collegeId, file)));
+    }
+
     @PostMapping(value = "/import", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Bulk import students via CSV or Excel (.xlsx)")
     public ResponseEntity<ApiResponse<StudentDto.ImportResult>> importStudents(
             @RequestParam("collegeId") UUID collegeId,
-            @RequestParam("file") MultipartFile file
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
-        return ResponseEntity.ok(ApiResponse.success("Import processed successfully", studentService.importStudents(collegeId, file)));
+        UUID actorId = userDetails != null ? userDetails.getUserId() : null;
+        return ResponseEntity.ok(ApiResponse.success("Import processed successfully", studentService.importStudents(collegeId, file, actorId)));
     }
 
     @GetMapping("/template")

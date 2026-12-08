@@ -9,7 +9,9 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import com.ptms.auth.CustomUserDetails;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.UUID;
@@ -37,21 +39,31 @@ public class UserController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('VENDOR_ADMIN')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Create a new user")
     public ResponseEntity<ApiResponse<UserDto.Response>> createUser(@Valid @RequestBody UserDto.CreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(userService.createUser(request)));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('VENDOR_ADMIN')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Update an existing user")
     public ResponseEntity<ApiResponse<UserDto.Response>> updateUser(@PathVariable UUID id, @RequestBody UserDto.UpdateRequest request) {
         return ResponseEntity.ok(ApiResponse.success(userService.updateUser(id, request)));
     }
 
+    @PostMapping("/{id}/temporary-password")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
+    @Operation(summary = "Issue a one-time temporary password")
+    public ResponseEntity<ApiResponse<String>> temporaryPassword(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(userService.issueTemporaryPassword(id, userDetails.getUserId())));
+    }
+
     @DeleteMapping("/{id}")
-    @PreAuthorize("hasRole('VENDOR_ADMIN')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Delete user by ID")
     public ResponseEntity<ApiResponse<Void>> deleteUser(@PathVariable UUID id) {
         userService.deleteUser(id);

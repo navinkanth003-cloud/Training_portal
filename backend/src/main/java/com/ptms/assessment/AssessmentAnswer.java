@@ -26,6 +26,12 @@ public class AssessmentAnswer extends BaseEntity {
     @Column(name = "answer_text", columnDefinition = "TEXT")
     private String answerText;
 
+    @Column(name = "file_name")
+    private String fileName;
+
+    @Column(name = "storage_key")
+    private String storageKey;
+
     @Column(name = "marks_awarded", precision = 10, scale = 2)
     private BigDecimal marksAwarded;
 

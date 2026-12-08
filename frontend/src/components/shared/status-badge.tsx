@@ -10,16 +10,16 @@ interface StatusBadgeProps {
 export const StatusBadge: React.FC<StatusBadgeProps> = ({ status, className }) => {
   const normalized = status.toUpperCase();
 
-  let variantClass = 'bg-gray-100 text-gray-800 dark:bg-gray-800 dark:text-gray-300';
+  let variantClass = 'bg-muted text-muted-foreground border-border';
 
-  if (['ACTIVE', 'COMPLETED', 'PRESENT', 'APPROVED', 'PUBLISHED'].includes(normalized)) {
-    variantClass = 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border-emerald-200';
-  } else if (['IN_PROGRESS', 'PENDING', 'SCHEDULED', 'LATE', 'DRAFT'].includes(normalized)) {
-    variantClass = 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-200';
-  } else if (['ABSENT', 'CANCELLED', 'REJECTED', 'INACTIVE'].includes(normalized)) {
-    variantClass = 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300 border-rose-200';
-  } else if (['EXCUSED', 'SUBMITTED', 'EVALUATED'].includes(normalized)) {
-    variantClass = 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-blue-200';
+  if (['ACTIVE', 'COMPLETED', 'PRESENT', 'APPROVED', 'PUBLISHED', 'EVALUATED', 'SUBMITTED'].includes(normalized)) {
+    variantClass = 'bg-secondary text-primary border-primary/20';
+  } else if (['IN_PROGRESS', 'PENDING', 'SCHEDULED', 'LATE', 'DRAFT', 'NOT_STARTED'].includes(normalized)) {
+    variantClass = 'bg-brown-soft text-brown border-brown-border';
+  } else if (['ABSENT', 'CANCELLED', 'REJECTED', 'INACTIVE', 'AUTO_SUBMITTED'].includes(normalized)) {
+    variantClass = 'bg-brown-soft text-brown-hover border-brown-border';
+  } else if (['EXCUSED'].includes(normalized)) {
+    variantClass = 'bg-card text-muted-foreground border-border';
   }
 
   return (

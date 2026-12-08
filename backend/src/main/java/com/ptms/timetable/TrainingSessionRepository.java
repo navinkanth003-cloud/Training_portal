@@ -16,6 +16,7 @@ import java.util.UUID;
 public interface TrainingSessionRepository extends JpaRepository<TrainingSession, UUID> {
 
     List<TrainingSession> findByBatchId(UUID batchId);
+    List<TrainingSession> findByModuleId(UUID moduleId);
     List<TrainingSession> findBySessionDate(LocalDate sessionDate);
 
     @Query("SELECT ts FROM TrainingSession ts WHERE ts.batch.programme.college.id = :collegeId " +
@@ -72,4 +73,7 @@ public interface TrainingSessionRepository extends JpaRepository<TrainingSession
     @Query("SELECT ts FROM TrainingSession ts JOIN ts.teacherAssignments sta WHERE sta.teacher.id = :teacherId " +
            "AND ts.sessionDate >= :fromDate ORDER BY ts.sessionDate ASC, ts.startTime ASC")
     List<TrainingSession> findByTeacherIdUpcoming(@Param("teacherId") UUID teacherId, @Param("fromDate") LocalDate fromDate);
+
+    @Query("SELECT ts FROM TrainingSession ts JOIN ts.teacherAssignments sta WHERE sta.teacher.id = :teacherId ORDER BY ts.sessionDate ASC, ts.startTime ASC")
+    List<TrainingSession> findByTeacherId(@Param("teacherId") UUID teacherId);
 }

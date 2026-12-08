@@ -1,6 +1,8 @@
 package com.ptms.session;
 
+import com.ptms.batch.BatchEnrolmentRepository;
 import com.ptms.common.exception.BusinessException;
+import com.ptms.notification.NotificationService;
 import com.ptms.common.exception.ResourceNotFoundException;
 import com.ptms.timetable.TrainingSession;
 import com.ptms.timetable.TrainingSessionRepository;
@@ -20,6 +22,8 @@ public class SessionService {
     private final TrainingSessionRepository sessionRepository;
     private final SessionCompletionRecordRepository completionRepository;
     private final UserRepository userRepository;
+    private final BatchEnrolmentRepository enrolmentRepository;
+    private final NotificationService notificationService;
 
     @Transactional
     public void startSession(UUID sessionId) {
@@ -68,6 +72,15 @@ public class SessionService {
         record.setSubmittedBy(user);
 
         SessionCompletionRecord saved = completionRepository.save(record);
+        enrolmentRepository.findActiveWithStudentByBatchId(session.getBatch().getId()).forEach(enrolment ->
+                notificationService.createNotification(
+                        enrolment.getStudent().getUser().getId(),
+                        "Class notes are ready",
+                        (session.getModule() != null ? session.getModule().getTitle() : "Your session") + " was completed.",
+                        "SESSION",
+                        "SESSION",
+                        session.getId()
+                ));
 
         return new SessionDto.CompletionResponse(
                 saved.getId(),

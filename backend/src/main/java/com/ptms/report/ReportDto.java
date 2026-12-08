@@ -21,6 +21,48 @@ public class ReportDto {
             double attendanceRate
     ) {}
 
+    public record Defaulter(
+            UUID studentId,
+            String registerNumber,
+            String fullName,
+            String batchName,
+            double attendancePercentage,
+            long attendedSessions,
+            long totalSessions
+    ) {}
+
+    public record FollowUp(
+            UUID studentId,
+            String registerNumber,
+            String fullName,
+            String batchName,
+            String department,
+            double attendancePercentage,
+            List<String> reasons
+    ) {}
+
+    public record AssignmentReport(
+            long assignments,
+            long waitingForEvaluation,
+            long evaluated,
+            long drafts
+    ) {}
+
+    public record ScoreComparison(Double preAveragePercent, Double postAveragePercent, int preAttempts, int postAttempts) {}
+
+    public record BatchPerformance(
+            String batchName,
+            long students,
+            double attendanceRate,
+            double submissionRate,
+            long sessionsCompleted,
+            long sessionsPlanned
+    ) {}
+
+    public record TrainerPerformance(String trainerName, long sessions, long completedSessions) {}
+
+    public record PerformanceBundle(java.util.List<BatchPerformance> batches, java.util.List<TrainerPerformance> trainers) {}
+
     public record ProgrammeProgressReport(
             UUID programmeId,
             String programmeName,

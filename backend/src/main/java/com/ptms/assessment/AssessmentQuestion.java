@@ -40,4 +40,11 @@ public class AssessmentQuestion extends BaseEntity {
     @Column(name = "sort_order", nullable = false)
     @Builder.Default
     private Integer sortOrder = 0;
+
+    @Column(name = "explanation", columnDefinition = "TEXT")
+    private String explanation;
+
+    @Column(name = "scoring", nullable = false, length = 30)
+    @Builder.Default
+    private String scoring = "ALL_OR_NOTHING";
 }

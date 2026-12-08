@@ -21,7 +21,7 @@ public class SessionController {
     private final SessionService sessionService;
 
     @PostMapping("/{id}/start")
-    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'TEACHER')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
     @Operation(summary = "Start a scheduled session")
     public ResponseEntity<ApiResponse<Void>> startSession(@PathVariable UUID id) {
         sessionService.startSession(id);
@@ -29,7 +29,7 @@ public class SessionController {
     }
 
     @PostMapping("/{id}/complete")
-    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'TEACHER')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
     @Operation(summary = "Complete session with activities conducted, topics covered, and notes")
     public ResponseEntity<ApiResponse<SessionDto.CompletionResponse>> completeSession(
             @PathVariable UUID id,
@@ -41,7 +41,7 @@ public class SessionController {
     }
 
     @GetMapping("/{id}/completion")
-    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
     @Operation(summary = "Get completion report for a session")
     public ResponseEntity<ApiResponse<SessionDto.CompletionResponse>> getCompletionRecord(@PathVariable UUID id) {
         return ResponseEntity.ok(ApiResponse.success(sessionService.getCompletionRecord(id)));

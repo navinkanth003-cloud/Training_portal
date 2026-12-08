@@ -40,14 +40,14 @@ public class ProgrammeController {
     }
 
     @PostMapping
-    @PreAuthorize("hasRole('VENDOR_ADMIN')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Create a new programme")
     public ResponseEntity<ApiResponse<ProgrammeDto.Response>> createProgramme(@Valid @RequestBody ProgrammeDto.CreateRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(programmeService.createProgramme(request)));
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasRole('VENDOR_ADMIN')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Update an existing programme")
     public ResponseEntity<ApiResponse<ProgrammeDto.Response>> updateProgramme(@PathVariable UUID id, @RequestBody ProgrammeDto.UpdateRequest request) {
         return ResponseEntity.ok(ApiResponse.success(programmeService.updateProgramme(id, request)));

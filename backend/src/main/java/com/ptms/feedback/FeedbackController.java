@@ -2,6 +2,7 @@ package com.ptms.feedback;
 
 import com.ptms.auth.CustomUserDetails;
 import com.ptms.common.ApiResponse;
+import com.ptms.common.TeachingScope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,6 +23,7 @@ import java.util.UUID;
 public class FeedbackController {
 
     private final FeedbackService feedbackService;
+    private final TeachingScope teachingScope;
 
     @PostMapping
     @PreAuthorize("hasRole('STUDENT')")
@@ -34,10 +36,29 @@ public class FeedbackController {
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(feedbackService.submitFeedback(request, userId)));
     }
 
+    @GetMapping("/mine")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "List feedback submitted by the signed-in student")
+    public ResponseEntity<ApiResponse<List<FeedbackDto.Response>>> getMine(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(feedbackService.getMine(userDetails.getUserId())));
+    }
+
+    @GetMapping
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
+    @Operation(summary = "List submitted session feedback")
+    public ResponseEntity<ApiResponse<List<FeedbackDto.Response>>> getRecentFeedback(@AuthenticationPrincipal CustomUserDetails user) {
+        return ResponseEntity.ok(ApiResponse.success(feedbackService.getRecentFeedback(teachingScope.allowedBatchIds(user))));
+    }
+
     @GetMapping("/sessions/{sessionId}")
-    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
     @Operation(summary = "Get feedback reviews for a session")
-    public ResponseEntity<ApiResponse<List<FeedbackDto.Response>>> getSessionFeedback(@PathVariable UUID sessionId) {
-        return ResponseEntity.ok(ApiResponse.success(feedbackService.getSessionFeedback(sessionId)));
+    public ResponseEntity<ApiResponse<List<FeedbackDto.Response>>> getSessionFeedback(
+            @PathVariable UUID sessionId,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(feedbackService.getSessionFeedback(sessionId, teachingScope.allowedBatchIds(user))));
     }
 }

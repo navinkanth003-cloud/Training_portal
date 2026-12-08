@@ -1,6 +1,9 @@
 package com.ptms.teacher;
 
+import com.ptms.batch.BatchEnrolmentRepository;
+import com.ptms.common.exception.BusinessException;
 import com.ptms.common.exception.DuplicateResourceException;
+import com.ptms.timetable.SessionTeacherAssignmentRepository;
 import com.ptms.common.exception.ResourceNotFoundException;
 import com.ptms.user.Role;
 import com.ptms.user.RoleRepository;
@@ -15,6 +18,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -29,10 +33,36 @@ public class TeacherService {
     private final UserRoleRepository userRoleRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
+    private final SessionTeacherAssignmentRepository sessionAssignmentRepository;
+    private final BatchEnrolmentRepository enrolmentRepository;
 
     @Transactional(readOnly = true)
     public Page<TeacherDto.Response> getAllTeachers(Pageable pageable) {
         return teacherRepository.findAll(pageable).map(this::mapToResponse);
+    }
+
+    @Transactional(readOnly = true)
+    public List<TeacherDto.RosterStudent> studentsForTrainer(UUID userId) {
+        Teacher teacher = teacherRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Teacher profile not found"));
+        LinkedHashMap<UUID, TeacherDto.RosterStudent> students = new LinkedHashMap<>();
+        sessionAssignmentRepository.findByTeacherId(teacher.getId()).forEach(assignment -> {
+            var batch = assignment.getSession().getBatch();
+            enrolmentRepository.findActiveWithStudentByBatchId(batch.getId()).forEach(enrolment -> {
+                var student = enrolment.getStudent();
+                students.putIfAbsent(student.getId(), new TeacherDto.RosterStudent(
+                        student.getId(),
+                        student.getRegisterNumber(),
+                        student.getUser().getFullName(),
+                        student.getUser().getEmail(),
+                        student.getDepartment(),
+                        student.getYearOfStudy(),
+                        batch.getBatchName(),
+                        student.getStatus()
+                ));
+            });
+        });
+        return List.copyOf(students.values());
     }
 
     @Transactional(readOnly = true)
@@ -109,6 +139,9 @@ public class TeacherService {
     public TeacherDto.AvailabilityResponse addAvailability(UUID teacherId, TeacherDto.AvailabilityRequest request) {
         Teacher teacher = teacherRepository.findById(teacherId)
                 .orElseThrow(() -> new ResourceNotFoundException("Teacher not found with id: " + teacherId));
+        if (request.endTime() == null || request.startTime() == null || !request.endTime().isAfter(request.startTime())) {
+            throw new BusinessException("End time must be after the start time");
+        }
 
         TeacherAvailability availability = TeacherAvailability.builder()
                 .teacher(teacher)

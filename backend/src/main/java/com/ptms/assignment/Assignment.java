@@ -37,6 +37,12 @@ public class Assignment extends BaseEntity {
     @Column(name = "instructions", columnDefinition = "TEXT")
     private String instructions;
 
+    @Column(name = "prompt_audio_name")
+    private String promptAudioName;
+
+    @Column(name = "prompt_audio_key", length = 500)
+    private String promptAudioKey;
+
     @Column(name = "due_at")
     private LocalDateTime dueAt;
 
@@ -47,6 +53,10 @@ public class Assignment extends BaseEntity {
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default
     private String status = "PUBLISHED"; // DRAFT, PUBLISHED, CLOSED
+
+    @Column(name = "response_type", nullable = false, length = 20)
+    @Builder.Default
+    private String responseType = "WRITTEN";
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "created_by_user")

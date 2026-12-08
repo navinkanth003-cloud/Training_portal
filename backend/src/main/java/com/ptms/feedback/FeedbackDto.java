@@ -37,6 +37,8 @@ public class FeedbackDto {
             Integer courseRating,
             String comments,
             Boolean isAnonymous,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            String sessionLabel,
+            String trainerNames
     ) {}
 }

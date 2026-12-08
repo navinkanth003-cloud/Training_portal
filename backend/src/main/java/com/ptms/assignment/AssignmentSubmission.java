@@ -37,6 +37,12 @@ public class AssignmentSubmission extends BaseEntity {
     @Column(name = "storage_key", length = 500)
     private String storageKey;
 
+    @Column(name = "audio_name")
+    private String audioName;
+
+    @Column(name = "audio_key", length = 500)
+    private String audioKey;
+
     @Column(name = "submitted_at", nullable = false)
     @Builder.Default
     private LocalDateTime submittedAt = LocalDateTime.now();

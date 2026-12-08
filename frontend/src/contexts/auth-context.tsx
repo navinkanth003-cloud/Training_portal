@@ -27,6 +27,28 @@ interface AuthContextType {
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function toStoredUser(raw: AuthResponse & {
+  userId?: string;
+  email?: string;
+  fullName?: string;
+  roles?: string[];
+  collegeId?: string;
+}, fallbackEmail = ''): User {
+  const roleName = (raw.user?.role ?? raw.roles?.[0] ?? 'VENDOR_ADMIN').replace(/^ROLE_/, '') as UserRoleType;
+  const nameParts = (raw.fullName ?? raw.user?.firstName ?? 'User').split(' ');
+  return raw.user ?? {
+    id: raw.userId ?? '',
+    email: raw.email ?? fallbackEmail,
+    firstName: nameParts[0] ?? 'User',
+    lastName: nameParts.slice(1).join(' '),
+    role: roleName,
+    isActive: true,
+    collegeId: raw.collegeId,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
@@ -68,10 +90,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         API_ROUTES.AUTH.ME
       );
 
-      const userData =
+      const payload =
         'data' in response.data && response.data.data
           ? response.data.data
-          : (response.data as User);
+          : response.data;
+
+      const userData = toStoredUser(payload as unknown as AuthResponse & {
+        userId?: string;
+        fullName?: string;
+        roles?: string[];
+        collegeId?: string;
+      });
 
       setUser(userData);
 
@@ -84,13 +113,14 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         'Failed to verify session token:',
         getErrorMessage(error)
       );
-
-      localStorage.removeItem(STORAGE_KEYS.TOKEN);
-      localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
-      localStorage.removeItem(STORAGE_KEYS.USER);
-
-      setToken(null);
-      setUser(null);
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (status === 401 || status === 403) {
+        localStorage.removeItem(STORAGE_KEYS.TOKEN);
+        localStorage.removeItem(STORAGE_KEYS.REFRESH_TOKEN);
+        localStorage.removeItem(STORAGE_KEYS.USER);
+        setToken(null);
+        setUser(null);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -131,29 +161,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
         );
       }
 
-      const roleName = (
-        raw.user?.role ??
-        raw.roles?.[0] ??
-        'VENDOR_ADMIN'
-      ).replace(/^ROLE_/, '') as UserRoleType;
-
-      const nameParts = (
-        raw.fullName ??
-        raw.user?.firstName ??
-        'Admin'
-      ).split(' ');
-
-      const loggedInUser: User = raw.user ?? {
-        id: raw.userId ?? '',
-        email: raw.email ?? email,
-        firstName: nameParts[0] ?? 'Admin',
-        lastName: nameParts.slice(1).join(' '),
-        role: roleName,
-        isActive: true,
-        collegeId: raw.collegeId,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      };
+      const loggedInUser = toStoredUser(raw, email);
 
       // Store authentication details
       localStorage.setItem(STORAGE_KEYS.TOKEN, accessToken);

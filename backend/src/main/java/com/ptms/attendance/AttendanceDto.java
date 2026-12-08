@@ -1,3 +1,4 @@
+
 package com.ptms.attendance;
 
 import jakarta.validation.constraints.NotBlank;
@@ -48,7 +49,26 @@ public class AttendanceDto {
             String requestedByName,
             String approvedByName,
             String status,
+            String decisionNote,
             LocalDateTime createdAt
+    ) {}
+
+    public record HistoryRow(
+            UUID id,
+            UUID sessionId,
+            java.time.LocalDate sessionDate,
+            String moduleTitle,
+            String batchName,
+            String status
+    ) {}
+
+    public record Breakdown(long present, long late, long absent, long excused) {}
+
+    public record MyAttendance(
+            StudentSummary summary,
+            Breakdown breakdown,
+            List<HistoryRow> records,
+            List<CorrectionResponse> corrections
     ) {}
 
     public record StudentSummary(

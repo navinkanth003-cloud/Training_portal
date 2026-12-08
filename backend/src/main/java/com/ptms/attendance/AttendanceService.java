@@ -1,6 +1,9 @@
 package com.ptms.attendance;
 
 import com.ptms.common.exception.BusinessException;
+import com.ptms.audit.AuditService;
+import com.ptms.notification.NotificationService;
+import com.ptms.recognition.RecognitionService;
 import com.ptms.common.exception.ResourceNotFoundException;
 import com.ptms.student.Student;
 import com.ptms.student.StudentRepository;
@@ -29,6 +32,9 @@ public class AttendanceService {
     private final TrainingSessionRepository sessionRepository;
     private final StudentRepository studentRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
+    private final AuditService auditService;
+    private final RecognitionService recognitionService;
 
     @Transactional(readOnly = true)
     public List<AttendanceDto.RecordResponse> getSessionAttendance(UUID sessionId) {
@@ -59,7 +65,9 @@ public class AttendanceService {
             record.setMarkedBy(markedBy);
             record.setMarkedAt(LocalDateTime.now());
 
-            savedRecords.add(recordRepository.save(record));
+            AttendanceRecord stored = recordRepository.save(record);
+            awardAttendance(student, stored);
+            savedRecords.add(stored);
         }
 
         return savedRecords.stream().map(this::mapRecordToResponse).collect(Collectors.toList());
@@ -85,23 +93,38 @@ public class AttendanceService {
     }
 
     @Transactional
-    public AttendanceDto.CorrectionResponse approveCorrection(UUID correctionId, boolean approve, UUID approvedByUserId) {
+    public AttendanceDto.CorrectionResponse approveCorrection(UUID correctionId, boolean approve, String decisionNote, UUID approvedByUserId) {
         AttendanceCorrection correction = correctionRepository.findById(correctionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Correction request not found with id: " + correctionId));
 
         User approvedBy = approvedByUserId != null ? userRepository.findById(approvedByUserId).orElse(null) : null;
         correction.setApprovedBy(approvedBy);
 
+        String note = decisionNote == null || decisionNote.isBlank() ? "Reviewed by the vendor admin." : decisionNote.trim();
+        correction.setDecisionNote(note);
         if (approve) {
             correction.setStatus("APPROVED");
             AttendanceRecord record = correction.getAttendanceRecord();
             record.setStatus(correction.getNewStatus());
             recordRepository.save(record);
+            awardAttendance(record.getStudent(), record);
         } else {
             correction.setStatus("REJECTED");
         }
-
-        return mapCorrectionToResponse(correctionRepository.save(correction));
+        AttendanceCorrection saved = correctionRepository.save(correction);
+        if (saved.getRequestedBy() != null) {
+            notificationService.createNotification(
+                    saved.getRequestedBy().getId(),
+                    "Attendance correction " + saved.getStatus().toLowerCase(),
+                    note,
+                    "ATTENDANCE",
+                    "ATTENDANCE",
+                    saved.getAttendanceRecord().getId()
+            );
+        }
+        auditService.record(approvedByUserId, approve ? "ATTENDANCE_CORRECTION_APPROVED" : "ATTENDANCE_CORRECTION_REJECTED",
+                "ATTENDANCE", saved.getAttendanceRecord().getId(), note);
+        return mapCorrectionToResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -109,6 +132,41 @@ public class AttendanceService {
         return correctionRepository.findByStatus("PENDING").stream()
                 .map(this::mapCorrectionToResponse)
                 .collect(Collectors.toList());
+    }
+
+    @Transactional(readOnly = true)
+    public AttendanceDto.MyAttendance getMine(UUID userId) {
+        Student student = studentRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student profile not found"));
+        List<AttendanceDto.HistoryRow> rows = recordRepository.findByStudentId(student.getId()).stream()
+                .map(record -> new AttendanceDto.HistoryRow(
+                        record.getId(),
+                        record.getSession().getId(),
+                        record.getSession().getSessionDate(),
+                        record.getSession().getModule() != null ? record.getSession().getModule().getTitle() : null,
+                        record.getSession().getBatch().getBatchName(),
+                        record.getStatus()
+                ))
+                .collect(Collectors.toList());
+        AttendanceDto.Breakdown breakdown = new AttendanceDto.Breakdown(
+                rows.stream().filter(row -> "PRESENT".equals(row.status())).count(),
+                rows.stream().filter(row -> "LATE".equals(row.status())).count(),
+                rows.stream().filter(row -> "ABSENT".equals(row.status())).count(),
+                rows.stream().filter(row -> "EXCUSED".equals(row.status())).count()
+        );
+        List<AttendanceDto.CorrectionResponse> corrections = correctionRepository.findForStudent(student.getId()).stream()
+                .map(this::mapCorrectionToResponse)
+                .collect(Collectors.toList());
+        return new AttendanceDto.MyAttendance(getStudentAttendanceSummary(student.getId()), breakdown, rows, corrections);
+    }
+
+    @Transactional(readOnly = true)
+    public void assertStudentOwns(UUID attendanceId, UUID userId) {
+        AttendanceRecord record = recordRepository.findById(attendanceId)
+                .orElseThrow(() -> new ResourceNotFoundException("Attendance record not found with id: " + attendanceId));
+        if (record.getStudent().getUser() == null || !record.getStudent().getUser().getId().equals(userId)) {
+            throw new BusinessException("You can only request a correction for your own attendance");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -128,6 +186,16 @@ public class AttendanceService {
                 total,
                 Math.round(pct * 100.0) / 100.0
         );
+    }
+
+    private void awardAttendance(Student student, AttendanceRecord record) {
+        if ("PRESENT".equals(record.getStatus())) {
+            recognitionService.award(student, "ATTEND:" + record.getId(), "ATTENDANCE_PRESENT", 2,
+                    "Present on " + record.getSession().getSessionDate());
+        } else if ("LATE".equals(record.getStatus())) {
+            recognitionService.award(student, "ATTEND:" + record.getId(), "ATTENDANCE_LATE", 1,
+                    "Late on " + record.getSession().getSessionDate());
+        }
     }
 
     public AttendanceDto.RecordResponse mapRecordToResponse(AttendanceRecord ar) {
@@ -155,6 +223,7 @@ public class AttendanceService {
                 c.getRequestedBy() != null ? c.getRequestedBy().getFullName() : null,
                 c.getApprovedBy() != null ? c.getApprovedBy().getFullName() : null,
                 c.getStatus(),
+                c.getDecisionNote(),
                 c.getCreatedAt()
         );
     }

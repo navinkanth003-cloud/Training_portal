@@ -1,8 +1,13 @@
 package com.ptms.student;
 
 import com.opencsv.CSVReader;
+import com.ptms.assessment.AssessmentAttemptRepository;
+import com.ptms.assessment.StudentEvaluationRepository;
+import com.ptms.audit.AuditService;
+import com.ptms.batch.BatchEnrolmentRepository;
 import com.ptms.college.College;
 import com.ptms.college.CollegeRepository;
+import com.ptms.common.exception.BusinessException;
 import com.ptms.common.exception.DuplicateResourceException;
 import com.ptms.common.exception.ResourceNotFoundException;
 import com.ptms.user.Role;
@@ -16,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.ss.usermodel.*;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -37,10 +43,56 @@ public class StudentService {
     private final UserRoleRepository userRoleRepository;
     private final RoleRepository roleRepository;
     private final CollegeRepository collegeRepository;
+    private final BatchEnrolmentRepository enrolmentRepository;
+    private final StudentEvaluationRepository evaluationRepository;
+    private final AssessmentAttemptRepository attemptRepository;
+    private final AuditService auditService;
     private final PasswordEncoder passwordEncoder;
 
     @Transactional(readOnly = true)
-    public Page<StudentDto.Response> getStudents(UUID collegeId, String department, Integer year, String search, Pageable pageable) {
+    public StudentDto.MeResponse getCurrentStudent(UUID userId) {
+        Student student = studentRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student profile not found"));
+        var enrolment = enrolmentRepository.findByStudentIdAndStatus(student.getId(), "ACTIVE");
+        return new StudentDto.MeResponse(
+                student.getId(),
+                student.getRegisterNumber(),
+                student.getUser().getFullName(),
+                student.getUser().getEmail(),
+                student.getUser().getPhone(),
+                student.getDepartment(),
+                student.getYearOfStudy(),
+                student.getSection(),
+                enrolment.map(item -> item.getBatch().getId()).orElse(null),
+                enrolment.map(item -> item.getBatch().getBatchName()).orElse(null),
+                enrolment.map(item -> item.getBatch().getProgramme().getName()).orElse(null)
+        );
+    }
+
+    @Transactional(readOnly = true)
+    public Page<StudentDto.Response> getStudents(UUID collegeId, String department, Integer year, String search, Pageable pageable, Set<UUID> allowed) {
+        if (allowed != null) {
+            java.util.LinkedHashMap<UUID, StudentDto.Response> rows = new java.util.LinkedHashMap<>();
+            for (UUID batchId : allowed) {
+                enrolmentRepository.findActiveWithStudentByBatchId(batchId).forEach(enrolment -> {
+                    Student student = enrolment.getStudent();
+                    String query = search == null ? "" : search.trim().toLowerCase();
+                    boolean matchesSearch = query.isEmpty()
+                            || student.getUser().getFullName().toLowerCase().contains(query)
+                            || student.getRegisterNumber().toLowerCase().contains(query)
+                            || student.getUser().getEmail().toLowerCase().contains(query);
+                    boolean matchesDepartment = department == null || department.isBlank() || department.equals(student.getDepartment());
+                    boolean matchesYear = year == null || year.equals(student.getYearOfStudy());
+                    if (matchesSearch && matchesDepartment && matchesYear) {
+                        rows.putIfAbsent(student.getId(), mapToResponse(student));
+                    }
+                });
+            }
+            List<StudentDto.Response> visible = new ArrayList<>(rows.values());
+            int start = (int) Math.min(pageable.getOffset(), visible.size());
+            int end = Math.min(start + pageable.getPageSize(), visible.size());
+            return new PageImpl<>(visible.subList(start, end), pageable, visible.size());
+        }
         if (collegeId == null) {
             return studentRepository.findAll(pageable).map(this::mapToResponse);
         }
@@ -48,9 +100,15 @@ public class StudentService {
     }
 
     @Transactional(readOnly = true)
-    public StudentDto.Response getStudentById(UUID id) {
+    public StudentDto.Response getStudentById(UUID id, Set<UUID> allowed) {
         Student student = studentRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + id));
+        if (allowed != null) {
+            var enrolment = enrolmentRepository.findByStudentIdAndStatus(student.getId(), "ACTIVE");
+            if (enrolment.isEmpty() || !allowed.contains(enrolment.get().getBatch().getId())) {
+                throw new BusinessException("That record is outside the batches you can access");
+            }
+        }
         return mapToResponse(student);
     }
 
@@ -120,8 +178,19 @@ public class StudentService {
         return mapToResponse(studentRepository.save(student));
     }
 
+    @Transactional(readOnly = true)
+    public StudentDto.ImportPreview previewImport(UUID collegeId, MultipartFile file) {
+        collegeRepository.findById(collegeId)
+                .orElseThrow(() -> new ResourceNotFoundException("College not found with id: " + collegeId));
+        List<StudentDto.ImportRow> classified = classify(collegeId, parseFile(file));
+        int ready = (int) classified.stream().filter(StudentDto.ImportRow::valid).count();
+        int duplicates = (int) classified.stream().filter(row -> row.errorMessage() != null && row.errorMessage().startsWith("Duplicate")).count();
+        int invalid = classified.size() - ready - duplicates;
+        return new StudentDto.ImportPreview(classified.size(), ready, duplicates, invalid, classified);
+    }
+
     @Transactional
-    public StudentDto.ImportResult importStudents(UUID collegeId, MultipartFile file) {
+    public StudentDto.ImportResult importStudents(UUID collegeId, MultipartFile file, UUID actorId) {
         College college = collegeRepository.findById(collegeId)
                 .orElseThrow(() -> new ResourceNotFoundException("College not found with id: " + collegeId));
 
@@ -190,8 +259,95 @@ public class StudentService {
             }
         }
 
+        auditService.record(actorId, "STUDENTS_IMPORTED", "COLLEGE", collegeId,
+                "Created " + created + ", skipped " + skipped + ", failed " + failed);
         return new StudentDto.ImportResult(rows.size(), created, skipped, failed, failedRows);
     }
+
+    private List<StudentDto.ImportRow> classify(UUID collegeId, List<StudentDto.ImportRow> rows) {
+        List<StudentDto.ImportRow> classified = new ArrayList<>();
+        for (StudentDto.ImportRow row : rows) {
+            if (!row.valid()) {
+                classified.add(row);
+                continue;
+            }
+            if (studentRepository.existsByCollegeIdAndRegisterNumber(collegeId, row.registerNumber())
+                    || userRepository.existsByEmail(row.email())) {
+                classified.add(new StudentDto.ImportRow(row.rowNumber(), row.registerNumber(), row.fullName(), row.email(), row.phone(),
+                        row.department(), row.yearOfStudy(), row.section(), false, "Duplicate register number or email"));
+                continue;
+            }
+            classified.add(row);
+        }
+        return classified;
+    }
+
+    @Transactional(readOnly = true)
+    public List<SkillScore> skillsForCurrentStudent(UUID userId) {
+        Student student = studentRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student profile not found"));
+        java.util.Map<String, SkillScore> latest = new java.util.LinkedHashMap<>();
+        evaluationRepository.findByStudentId(student.getId()).forEach(evaluation -> {
+            String skill = evaluation.getCriterion() != null ? evaluation.getCriterion().getCriterionName() : "Trainer score";
+            latest.put(skill, new SkillScore(skill, evaluation.getScore(), evaluation.getMaxScore(), evaluation.getComments()));
+        });
+        return List.copyOf(latest.values());
+    }
+
+    public record SkillScore(String skill, java.math.BigDecimal score, java.math.BigDecimal maxScore, String comments) {}
+
+    @Transactional(readOnly = true)
+    public Comparison comparisonForCurrentStudent(UUID userId) {
+        Student student = studentRepository.findByUserId(userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Student profile not found"));
+        com.ptms.assessment.AssessmentAttempt preAttempt = null;
+        com.ptms.assessment.AssessmentAttempt postAttempt = null;
+        for (var attempt : attemptRepository.findByStudentId(student.getId())) {
+            if (attempt.getTotalScore() == null || attempt.getTemplate() == null) continue;
+            String type = attempt.getTemplate().getAssessmentType();
+            if ("PRE_TRAINING".equals(type) && laterAttempt(attempt, preAttempt)) {
+                preAttempt = attempt;
+            } else if ("POST_TRAINING".equals(type) && laterAttempt(attempt, postAttempt)) {
+                postAttempt = attempt;
+            }
+        }
+        return new Comparison(
+                preAttempt == null ? null : preAttempt.getTemplate().getTitle(),
+                preAttempt == null ? null : preAttempt.getTotalScore(),
+                preAttempt == null || preAttempt.getTemplate() == null ? null : preAttempt.getTemplate().getMaxMarks(),
+                postAttempt == null ? null : postAttempt.getTemplate().getTitle(),
+                postAttempt == null ? null : postAttempt.getTotalScore(),
+                postAttempt == null || postAttempt.getTemplate() == null ? null : postAttempt.getTemplate().getMaxMarks(),
+                graderName(preAttempt),
+                graderName(postAttempt)
+        );
+    }
+
+    private boolean laterAttempt(com.ptms.assessment.AssessmentAttempt candidate, com.ptms.assessment.AssessmentAttempt current) {
+        if (current == null) return true;
+        java.time.LocalDateTime candidateAt = candidate.getCompletedAt() != null ? candidate.getCompletedAt() : candidate.getCreatedAt();
+        java.time.LocalDateTime currentAt = current.getCompletedAt() != null ? current.getCompletedAt() : current.getCreatedAt();
+        if (candidateAt == null) return false;
+        if (currentAt == null) return true;
+        return !candidateAt.isBefore(currentAt);
+    }
+
+    private String graderName(com.ptms.assessment.AssessmentAttempt attempt) {
+        if (attempt == null || attempt.getEvaluatedBy() == null) return null;
+        return attempt.getEvaluatedBy().getFullName();
+    }
+
+    public record Comparison(
+            String preTitle,
+            java.math.BigDecimal preScore,
+            java.math.BigDecimal preMax,
+            String postTitle,
+            java.math.BigDecimal postScore,
+            java.math.BigDecimal postMax,
+            String preGradedBy,
+            String postGradedBy
+    ) {}
+
 
     private List<StudentDto.ImportRow> parseFile(MultipartFile file) {
         String filename = file.getOriginalFilename() != null ? file.getOriginalFilename().toLowerCase() : "";
@@ -289,7 +445,9 @@ public class StudentService {
                 student.getYearOfStudy(),
                 student.getSection(),
                 student.getStatus(),
-                null,
+                enrolmentRepository.findByStudentIdAndStatus(student.getId(), "ACTIVE")
+                        .map(enrolment -> enrolment.getBatch().getBatchName())
+                        .orElse(null),
                 student.getCreatedAt()
         );
     }

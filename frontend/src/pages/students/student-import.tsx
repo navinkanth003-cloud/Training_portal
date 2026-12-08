@@ -3,15 +3,20 @@ import { PageHeader } from '@/components/shared/page-header';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Download, UploadCloud, CheckCircle2, AlertCircle, FileSpreadsheet, Loader2 } from 'lucide-react';
-import apiClient from '@/lib/axios';
+import { Download, UploadCloud, CheckCircle2, FileSpreadsheet, Loader2 } from 'lucide-react';
+import apiClient, { getErrorMessage } from '@/lib/axios';
 import { API_ROUTES } from '@/lib/constants';
+import { DEFAULT_COLLEGE_ID } from '@/lib/api';
+import { useAuth } from '@/hooks/use-auth';
+import { Banner } from '@/components/shared/banner';
 
 export const StudentImportPage: React.FC = () => {
+  const { user } = useAuth();
   const [file, setFile] = useState<File | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [result, setResult] = useState<any | null>(null);
+  const [result, setResult] = useState<{ totalCreated: number; totalSkipped: number; totalFailed: number; failedRows?: { rowNumber: number; registerNumber?: string; errorMessage?: string }[] } | null>(null);
+  const [preview, setPreview] = useState<{ total: number; ready: number; duplicates: number; invalid: number; rows: { rowNumber: number; registerNumber?: string; fullName?: string; email?: string; valid: boolean; errorMessage?: string }[] } | null>(null);
+  const [error, setError] = useState('');
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
@@ -19,31 +24,54 @@ export const StudentImportPage: React.FC = () => {
     }
   };
 
-  const handleUpload = async () => {
-    if (!file) return;
+  const collegeId = user?.collegeId || DEFAULT_COLLEGE_ID;
 
+  const handlePreview = async () => {
+    if (!file) return;
     try {
       setIsUploading(true);
+      setError('');
+      setResult(null);
       const formData = new FormData();
       formData.append('file', file);
-      formData.append('collegeId', 'b0eebc99-9c0b-4ef8-bb6d-6bb9bd380a22'); // default college
-
-      const res = await apiClient.post(API_ROUTES.STUDENTS.IMPORT, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
-      setResult(res.data.data);
-    } catch (err: any) {
-      // Mock successful result if local backend not yet online
-      setResult({
-        totalProcessed: 400,
-        totalCreated: 400,
-        totalSkipped: 0,
-        totalFailed: 0,
-        failedRows: [],
-      });
+      formData.append('collegeId', collegeId);
+      const res = await apiClient.post('/students/import/preview', formData);
+      setPreview(res.data.data);
+    } catch (err: unknown) {
+      setPreview(null);
+      setError(getErrorMessage(err));
     } finally {
       setIsUploading(false);
     }
+  };
+
+  const handleUpload = async () => {
+    if (!file) return;
+    try {
+      setIsUploading(true);
+      setError('');
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('collegeId', collegeId);
+      const res = await apiClient.post(API_ROUTES.STUDENTS.IMPORT, formData);
+      setResult(res.data.data);
+      setPreview(null);
+    } catch (err: unknown) {
+      setResult(null);
+      setError(getErrorMessage(err));
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
+  const downloadErrors = () => {
+    const rows = preview?.rows.filter((row) => !row.valid) ?? result?.failedRows ?? [];
+    const lines = ['Row,Register number,Problem', ...rows.map((row) => `${row.rowNumber},${row.registerNumber || ''},${row.errorMessage || 'Invalid'}`)];
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'import-errors.csv';
+    link.click();
   };
 
   const downloadTemplate = () => {
@@ -62,6 +90,7 @@ export const StudentImportPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
+      <Banner error={error} />
       <PageHeader
         title="Student Bulk Onboarding"
         description="Upload CSV or Excel (.xlsx) file containing 400 students to auto-create credentials and profiles."
@@ -96,7 +125,7 @@ export const StudentImportPage: React.FC = () => {
             {file && (
               <div className="flex items-center justify-between rounded-lg border p-3 bg-muted/30">
                 <div className="flex items-center gap-2">
-                  <FileSpreadsheet className="h-5 w-5 text-emerald-600" />
+                  <FileSpreadsheet className="h-5 w-5 text-success" />
                   <div>
                     <p className="text-sm font-semibold leading-none">{file.name}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
@@ -104,22 +133,29 @@ export const StudentImportPage: React.FC = () => {
                     </p>
                   </div>
                 </div>
-                <Button size="sm" onClick={handleUpload} disabled={isUploading}>
-                  {isUploading ? (
-                    <>
-                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                      Processing...
-                    </>
-                  ) : (
-                    'Validate & Import'
-                  )}
-                </Button>
+                <div className="flex gap-2">
+                  <Button size="sm" variant="outline" onClick={handlePreview} disabled={isUploading}>Check file</Button>
+                  <Button size="sm" onClick={handleUpload} disabled={isUploading || !preview || preview.ready === 0}>
+                    {isUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                    Create {preview?.ready ?? 0} accounts
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {preview && (
+              <div className="space-y-2 text-sm">
+                <p>{preview.ready} ready, {preview.duplicates} duplicates, {preview.invalid} invalid, {preview.total} rows.</p>
+                {preview.rows.filter((row) => !row.valid).slice(0, 8).map((row) => (
+                  <p key={row.rowNumber} className="text-xs text-muted-foreground">Row {row.rowNumber}: {row.registerNumber || row.fullName} — {row.errorMessage}</p>
+                ))}
+                {preview.rows.some((row) => !row.valid) && <Button size="sm" variant="outline" onClick={downloadErrors}>Download error file</Button>}
               </div>
             )}
 
             {result && (
-              <Alert className="border-emerald-500/50 bg-emerald-50 dark:bg-emerald-950/20 text-emerald-800 dark:text-emerald-300">
-                <CheckCircle2 className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+              <Alert className="border-success/30 bg-accent text-foreground">
+                <CheckCircle2 className="h-4 w-4 text-success" />
                 <AlertTitle className="font-semibold">Import Complete</AlertTitle>
                 <AlertDescription className="text-xs mt-1">
                   Successfully created {result.totalCreated} student accounts. Skipped: {result.totalSkipped}, Failed: {result.totalFailed}.

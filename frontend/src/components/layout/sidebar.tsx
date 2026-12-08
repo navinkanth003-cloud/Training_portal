@@ -1,6 +1,7 @@
 import React from 'react';
 import { NavLink } from 'react-router-dom';
 import { useAuth } from '@/hooks/use-auth';
+import { roleLabel } from '@/lib/constants';
 import { cn } from '@/lib/utils';
 import {
   LayoutDashboard,
@@ -13,10 +14,15 @@ import {
   Award,
   MessageSquare,
   BarChart3,
-  School,
   Layers,
-  Settings,
-  ShieldCheck
+  ShieldCheck,
+  LifeBuoy,
+  ScrollText,
+  TrendingUp,
+  BadgeCheck,
+  Trophy,
+  Upload,
+  type LucideIcon,
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -24,136 +30,190 @@ interface SidebarProps {
   onClose?: () => void;
 }
 
+interface NavItem {
+  title: string;
+  href: string;
+  icon: LucideIcon;
+}
+
+interface NavGroup {
+  label: string;
+  items: NavItem[];
+}
+
+const overview = (title: string): NavItem => ({ title, href: '/dashboard', icon: LayoutDashboard });
+
+const trainerMenu: NavGroup[] = [
+  { label: 'Workspace', items: [overview('Overview')] },
+  {
+    label: 'Teaching',
+    items: [
+      { title: 'My schedule', href: '/timetable', icon: Calendar },
+      { title: 'My batches', href: '/batches', icon: Layers },
+      { title: 'Attendance', href: '/attendance', icon: CheckSquare },
+    ],
+  },
+  {
+    label: 'Learning',
+    items: [
+      { title: 'Curriculum', href: '/curriculum', icon: BookOpen },
+      { title: 'Assignments', href: '/assignments', icon: FileText },
+      { title: 'Assessments', href: '/assessments', icon: Award },
+    ],
+  },
+  {
+    label: 'Students',
+    items: [
+      { title: 'Students', href: '/students', icon: GraduationCap },
+      { title: 'Feedback', href: '/feedback', icon: MessageSquare },
+      { title: 'Recognition', href: '/recognition', icon: Trophy },
+    ],
+  },
+  { label: 'Insights', items: [{ title: 'Reports', href: '/reports', icon: BarChart3 }] },
+  { label: 'Communication', items: [{ title: 'Support', href: '/support', icon: LifeBuoy }] },
+];
+
+const studentMenu: NavGroup[] = [
+  { label: 'Home', items: [overview('Overview')] },
+  {
+    label: 'My learning',
+    items: [
+      { title: 'Timetable', href: '/timetable', icon: Calendar },
+      { title: 'Curriculum', href: '/curriculum', icon: BookOpen },
+      { title: 'Assignments', href: '/assignments', icon: FileText },
+      { title: 'Assessments', href: '/assessments', icon: Award },
+      { title: 'Attendance', href: '/attendance', icon: CheckSquare },
+      { title: 'Feedback', href: '/feedback', icon: MessageSquare },
+    ],
+  },
+  {
+    label: 'My development',
+    items: [
+      { title: 'My progress', href: '/progress', icon: TrendingUp },
+      { title: 'Recognition', href: '/recognition', icon: Trophy },
+      { title: 'Certificates', href: '/certificates', icon: BadgeCheck },
+    ],
+  },
+  { label: 'Communication', items: [{ title: 'Support', href: '/support', icon: LifeBuoy }] },
+];
+
+const vendorMenu: NavGroup[] = [
+  { label: 'Workspace', items: [overview('Overview')] },
+  {
+    label: 'Programme',
+    items: [
+      { title: 'Curriculum', href: '/curriculum', icon: BookOpen },
+      { title: 'Batches', href: '/batches', icon: Layers },
+    ],
+  },
+  {
+    label: 'People',
+    items: [
+      { title: 'Students', href: '/students', icon: GraduationCap },
+      { title: 'Trainers', href: '/teachers', icon: Users },
+      { title: 'Import students', href: '/students/import', icon: Upload },
+    ],
+  },
+  {
+    label: 'Delivery',
+    items: [
+      { title: 'Timetable', href: '/timetable', icon: Calendar },
+      { title: 'Attendance', href: '/attendance', icon: CheckSquare },
+    ],
+  },
+  {
+    label: 'Learning',
+    items: [
+      { title: 'Assignments', href: '/assignments', icon: FileText },
+      { title: 'Assessments', href: '/assessments', icon: Award },
+      { title: 'Feedback', href: '/feedback', icon: MessageSquare },
+    ],
+  },
+  {
+    label: 'Insights',
+    items: [
+      { title: 'Reports', href: '/reports', icon: BarChart3 },
+      { title: 'Recognition', href: '/recognition', icon: Trophy },
+      { title: 'Certificates', href: '/certificates', icon: BadgeCheck },
+    ],
+  },
+  {
+    label: 'Administration',
+    items: [
+      { title: 'Audit', href: '/audit', icon: ScrollText },
+      { title: 'Support', href: '/support', icon: LifeBuoy },
+    ],
+  },
+];
+
 export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
   const { user, hasRole } = useAuth();
-
-  const isVendor = hasRole('VENDOR_ADMIN');
-  const isCollege = hasRole('COLLEGE_ADMIN');
-  const isTeacher = hasRole('TEACHER');
-  const isStudent = hasRole('STUDENT');
-
-  const navItems = [
-    {
-      title: 'Dashboard',
-      href: '/dashboard',
-      icon: LayoutDashboard,
-      visible: true,
-    },
-    {
-      title: 'Students',
-      href: '/students',
-      icon: GraduationCap,
-      visible: isVendor || isCollege || isTeacher,
-    },
-    {
-      title: 'Teachers',
-      href: '/teachers',
-      icon: Users,
-      visible: isVendor || isCollege,
-    },
-    {
-      title: 'Batches',
-      href: '/batches',
-      icon: Layers,
-      visible: isVendor || isCollege || isTeacher,
-    },
-    {
-      title: 'Curriculum',
-      href: '/curriculum',
-      icon: BookOpen,
-      visible: true,
-    },
-    {
-      title: 'Timetable',
-      href: '/timetable',
-      icon: Calendar,
-      visible: true,
-    },
-    {
-      title: 'Attendance',
-      href: '/attendance',
-      icon: CheckSquare,
-      visible: isVendor || isCollege || isTeacher,
-    },
-    {
-      title: 'Assignments',
-      href: '/assignments',
-      icon: FileText,
-      visible: true,
-    },
-    {
-      title: 'Assessments',
-      href: '/assessments',
-      icon: Award,
-      visible: true,
-    },
-    {
-      title: 'Feedback',
-      href: '/feedback',
-      icon: MessageSquare,
-      visible: true,
-    },
-    {
-      title: 'Reports',
-      href: '/reports',
-      icon: BarChart3,
-      visible: isVendor || isCollege,
-    },
-  ];
+  const menu = hasRole('TEACHER')
+    ? trainerMenu
+    : hasRole('STUDENT')
+      ? studentMenu
+      : vendorMenu;
 
   return (
     <aside
       className={cn(
-        'fixed inset-y-0 left-0 z-40 w-64 border-r bg-card transition-transform duration-300 ease-in-out md:static md:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 flex h-screen w-[248px] flex-col border-r bg-card transition-transform duration-300 ease-in-out md:sticky md:top-0 md:translate-x-0',
         isOpen ? 'translate-x-0' : '-translate-x-full'
       )}
     >
       <div className="flex h-16 items-center gap-2 border-b px-6">
-        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground font-bold text-lg shadow-sm">
+        <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-lg font-bold text-primary-foreground">
           P
         </div>
         <div>
-          <h2 className="font-bold text-base tracking-tight leading-none text-foreground">PTMS Portal</h2>
-          <span className="text-xs text-muted-foreground font-medium">Placement Training</span>
+          <h2 className="text-base font-bold leading-none tracking-tight text-foreground">PTMS Portal</h2>
+          <span className="text-xs font-medium text-brown">Placement Training</span>
         </div>
       </div>
+      <div className="h-0.5 bg-brown/70" />
 
-      <div className="flex flex-col justify-between h-[calc(100vh-4rem)] p-4">
-        <nav className="space-y-1 overflow-y-auto">
-          {navItems
-            .filter((item) => item.visible)
-            .map((item) => {
-              const Icon = item.icon;
-              return (
-                <NavLink
-                  key={item.href}
-                  to={item.href}
-                  onClick={onClose}
-                  className={({ isActive }) =>
-                    cn(
-                      'flex items-center gap-3 rounded-md px-3 py-2.5 text-sm font-medium transition-colors',
-                      isActive
-                        ? 'bg-primary text-primary-foreground shadow-sm'
-                        : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
-                    )
-                  }
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{item.title}</span>
-                </NavLink>
-              );
-            })}
+      <div className="flex min-h-0 flex-1 flex-col p-4">
+        <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">
+          {menu.map((group) => (
+            <div key={group.label}>
+              <p className="px-3 pb-1 text-xs font-bold tracking-wide text-brown">{group.label}</p>
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <NavLink
+                      key={item.href}
+                      to={item.href}
+                      end
+                      onClick={onClose}
+                      className={({ isActive }) =>
+                        cn(
+                          'flex min-h-10 items-center gap-3 rounded-md px-3 py-2 text-sm font-medium transition-colors',
+                          isActive
+                            ? 'bg-secondary text-primary shadow-[inset_3px_0_0_0_hsl(var(--primary))]'
+                            : 'text-muted-foreground hover:bg-secondary/80 hover:text-foreground'
+                        )
+                      }
+                    >
+                      <Icon className="h-4 w-4" />
+                      <span>{item.title}</span>
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
         </nav>
 
-        <div className="border-t pt-4">
+        <div className="mt-4 border-t pt-4">
           <div className="rounded-lg bg-muted/60 p-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-primary" />
               <span className="text-xs font-semibold capitalize">
-                {user?.role?.replace('_', ' ').toLowerCase() || 'User'}
+                {roleLabel(user?.role)}
               </span>
             </div>
-            <p className="mt-1 text-xs text-muted-foreground truncate">{user?.email}</p>
+            <p className="mt-1 truncate text-xs text-muted-foreground">{user?.email}</p>
           </div>
         </div>
       </div>

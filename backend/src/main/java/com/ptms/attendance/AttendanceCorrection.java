@@ -38,4 +38,7 @@ public class AttendanceCorrection extends BaseEntity {
     @Column(name = "status", nullable = false, length = 20)
     @Builder.Default
     private String status = "PENDING"; // PENDING, APPROVED, REJECTED
+
+    @Column(name = "decision_note", columnDefinition = "TEXT")
+    private String decisionNote;
 }

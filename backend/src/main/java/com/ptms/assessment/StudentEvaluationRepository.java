@@ -10,4 +10,5 @@ import java.util.UUID;
 public interface StudentEvaluationRepository extends JpaRepository<StudentEvaluation, UUID> {
     List<StudentEvaluation> findByStudentId(UUID studentId);
     List<StudentEvaluation> findBySessionId(UUID sessionId);
+    long deleteByCriterion_Id(UUID criterionId);
 }

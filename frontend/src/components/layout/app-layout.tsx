@@ -11,7 +11,7 @@ export const AppLayout: React.FC = () => {
       {/* Mobile backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-30 bg-black/50 md:hidden backdrop-blur-sm"
+          className="fixed inset-0 z-30 bg-foreground/40 md:hidden"
           onClick={() => setSidebarOpen(false)}
         />
       )}
@@ -23,8 +23,10 @@ export const AppLayout: React.FC = () => {
       <div className="flex flex-1 flex-col overflow-hidden">
         <Topbar onToggleSidebar={() => setSidebarOpen((prev) => !prev)} />
 
-        <main className="flex-1 overflow-y-auto p-4 md:p-6 lg:p-8">
-          <Outlet />
+        <main className="flex-1 overflow-y-auto">
+          <div className="mx-auto w-full max-w-[1360px] p-4 md:p-6 xl:p-8">
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>

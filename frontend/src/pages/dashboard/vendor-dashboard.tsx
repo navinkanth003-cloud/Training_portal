@@ -1,140 +1,190 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/shared/page-header';
-import { StatCard } from '@/components/shared/stat-card';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/shared/status-badge';
-import { Users, GraduationCap, Layers, Calendar, CheckCircle2, TrendingUp, ArrowUpRight } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Banner } from '@/components/shared/banner';
+import { LoadingState } from '@/components/shared/loading-state';
+import { Progress } from '@/components/ui/progress';
+import { apiGet, getErrorMessage, rowsOf, SpringPage, totalOf } from '@/lib/api';
+import { SessionRow } from '@/hooks/use-overview';
+import { formatDay, formatWhen, localIsoDate, percent, settled, upcomingRoomClashes } from './format';
+import { WorkList, WorkRow } from './dashboard-parts';
+
+interface Programme { id: string; name: string; status: string; startDate?: string; endDate?: string; totalHours?: number; collegeName?: string; }
+interface ProgressReport { programmeName: string; plannedSessions: number; completedSessions: number; completionPercentage: number; totalStudentsEnrolled: number; activeBatches: number; }
+interface FollowUp { registerNumber: string; fullName: string; batchName: string; reasons: string[]; attendancePercentage: number; }
+interface Ticket { id: string; subject: string; status: string; requester: string; }
+interface AuditEntry { id: string; actor: string; action: string; detail?: string; createdAt?: string; }
+interface Settings { attendanceThreshold: number; completionAttendance: number; completionSessionPercent: number; }
 
 export const VendorDashboard: React.FC = () => {
+  const today = localIsoDate();
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [programmes, setProgrammes] = useState<Programme[]>([]);
+  const [progress, setProgress] = useState<ProgressReport[]>([]);
+  const [colleges, setColleges] = useState(0);
+  const [students, setStudents] = useState(0);
+  const [attendanceRate, setAttendanceRate] = useState<number | null>(null);
+  const [waiting, setWaiting] = useState(0);
+  const [followUps, setFollowUps] = useState<FollowUp[]>([]);
+  const [clashes, setClashes] = useState<{ room: string; date: string; batches: string }[]>([]);
+  const [corrections, setCorrections] = useState(0);
+  const [tickets, setTickets] = useState<Ticket[]>([]);
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [settings, setSettings] = useState<Settings | null>(null);
+
+  useEffect(() => {
+    const load = async () => {
+      setLoading(true);
+      try {
+        const programmePage = await apiGet<SpringPage<Programme>>('/programmes', { page: 0, size: 8 });
+        const programmeRows = rowsOf(programmePage);
+        setProgrammes(programmeRows);
+        const [collegePage, studentPage, attendance, assignments, follow, timetable, pending, support, entries, current, ...progressResults] = await Promise.allSettled([
+          apiGet<SpringPage<unknown>>('/colleges', { page: 0, size: 1 }),
+          apiGet<SpringPage<unknown>>('/students', { page: 0, size: 1 }),
+          apiGet<{ overallAttendanceRate?: number }>('/reports/attendance'),
+          apiGet<{ waitingForEvaluation: number }>('/reports/assignments'),
+          apiGet<FollowUp[]>('/reports/follow-up'),
+          apiGet<SessionRow[]>('/timetable'),
+          apiGet<unknown[]>('/attendance/corrections/pending'),
+          apiGet<Ticket[]>('/support'),
+          apiGet<AuditEntry[]>('/audit'),
+          apiGet<Settings>('/settings'),
+          ...programmeRows.slice(0, 4).map((programme) => apiGet<ProgressReport>(`/reports/programmes/${programme.id}/progress`)),
+        ]);
+        setColleges(totalOf(settled(collegePage, null)));
+        setStudents(totalOf(settled(studentPage, null)));
+        const rate = settled(attendance, null)?.overallAttendanceRate;
+        setAttendanceRate(rate == null ? null : Number(rate));
+        setWaiting(settled(assignments, null)?.waitingForEvaluation ?? 0);
+        setFollowUps(settled(follow, []));
+        setClashes(upcomingRoomClashes(settled(timetable, []), today));
+        setCorrections(settled(pending, []).length);
+        setTickets(settled(support, []).filter((ticket) => ticket.status === 'OPEN').slice(0, 3));
+        setAudit(settled(entries, []).slice(0, 4));
+        setSettings(settled(current, null));
+        setProgress(progressResults.map((result) => settled(result as PromiseSettledResult<ProgressReport>, null)).filter((row): row is ProgressReport => Boolean(row)));
+        setError(attendance.status === 'rejected' ? getErrorMessage(attendance.reason) : '');
+      } catch (err) {
+        setError(getErrorMessage(err));
+      } finally {
+        setLoading(false);
+      }
+    };
+    load();
+  }, [today]);
+
+  const lead = programmes.find((item) => item.status === 'ACTIVE') || programmes[0];
+  const leadProgress = progress.find((item) => item.programmeName === lead?.name) || progress[0];
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Vendor Administrator Dashboard"
-        description="Overview of communication skills training programme operations and delivery metrics."
+        title={lead?.name || 'Programme health'}
+        description={lead
+          ? `${lead.collegeName || 'Programme'} · ${lead.totalHours || 30} hours${lead.startDate ? ` · ${formatDay(lead.startDate)}` : ''}${lead.endDate ? ` to ${formatDay(lead.endDate)}` : ''}`
+          : 'What needs intervention across the training programme.'}
       >
-        <Link to="/timetable">
-          <Button size="sm">
-            <Calendar className="mr-2 h-4 w-4" /> View Full Timetable
-          </Button>
-        </Link>
+        {lead && <StatusBadge status={lead.status} />}
+        <Button asChild size="sm"><Link to="/timetable">Schedule a session</Link></Button>
       </PageHeader>
+      <Banner error={error} />
+      {loading && <LoadingState />}
 
-      {/* Metric Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <StatCard
-          title="Total Enrolled Students"
-          value="400"
-          description="Across 10 active batches"
-          icon={GraduationCap}
-        />
-        <StatCard
-          title="Batches Operating"
-          value="10"
-          description="Capacity 40 students each"
-          icon={Layers}
-        />
-        <StatCard
-          title="Total Programme Hours"
-          value="30 hrs"
-          description="10 modules per batch"
-          icon={Calendar}
-        />
-        <StatCard
-          title="Overall Attendance Rate"
-          value="88.4%"
-          description="+2.1% from baseline target"
-          icon={TrendingUp}
-          trend={{ value: 2.1, isPositive: true }}
-        />
-      </div>
+      {!loading && (
+        <>
+          <Card>
+            <CardHeader>
+              <CardTitle>Attention required</CardTitle>
+              <CardDescription>
+                Follow-up, unscored work, timetable clashes, and open requests.
+                {settings ? ` Certificates use ${Number(settings.completionAttendance)}% attendance and ${Number(settings.completionSessionPercent)}% of sessions.` : ''}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <WorkList empty="Nothing needs intervention right now.">
+                {followUps.slice(0, 4).map((student) => (
+                  <WorkRow
+                    key={student.registerNumber}
+                    href="/reports"
+                    title={`${student.fullName} · ${student.batchName}`}
+                    detail={`${percent(student.attendancePercentage)} · ${(student.reasons ?? []).join(', ')}`}
+                    tone="warning"
+                  />
+                ))}
+                {waiting > 0 && <WorkRow href="/assignments" title={`${waiting} submission${waiting === 1 ? '' : 's'} still unscored`} detail="Trainers have not recorded marks" tone="warning" />}
+                {corrections > 0 && <WorkRow href="/attendance" title={`${corrections} attendance correction${corrections === 1 ? '' : 's'} to decide`} detail="Approve or reject from Attendance" tone="warning" />}
+                {clashes.map((clash) => (
+                  <WorkRow key={`${clash.room}-${clash.date}-${clash.batches}`} href="/timetable" title={`${clash.room} overlaps on ${formatDay(clash.date)}`} detail={clash.batches} tone="danger" />
+                ))}
+                {tickets.map((ticket) => (
+                  <WorkRow key={ticket.id} href="/support" title={ticket.subject} detail={`${ticket.requester} · open support`} />
+                ))}
+              </WorkList>
+            </CardContent>
+          </Card>
 
-      {/* Main Grid: Batches & Quick Actions */}
-      <div className="grid gap-6 md:grid-cols-7">
-        {/* Active Batches Status */}
-        <Card className="md:col-span-4">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <div>
-              <CardTitle>Batch Progress Overview</CardTitle>
-              <CardDescription>Parallel 10-batch delivery tracking</CardDescription>
-            </div>
-            <Link to="/batches" className="text-xs text-primary hover:underline flex items-center">
-              View all <ArrowUpRight className="ml-1 h-3 w-3" />
-            </Link>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {[
-                { name: 'Batch A', students: 40, trainer: 'Trainer 1', day: 'Day 4 / 10', status: 'IN_PROGRESS' },
-                { name: 'Batch B', students: 40, trainer: 'Trainer 2', day: 'Day 4 / 10', status: 'IN_PROGRESS' },
-                { name: 'Batch C', students: 40, trainer: 'Trainer 3', day: 'Day 4 / 10', status: 'IN_PROGRESS' },
-                { name: 'Batch D', students: 40, trainer: 'Trainer 4', day: 'Day 3 / 10', status: 'SCHEDULED' },
-                { name: 'Batch E', students: 40, trainer: 'Trainer 5', day: 'Day 3 / 10', status: 'SCHEDULED' },
-              ].map((batch) => (
-                <div key={batch.name} className="flex items-center justify-between rounded-lg border p-3">
-                  <div>
-                    <h4 className="font-semibold text-sm">{batch.name}</h4>
-                    <p className="text-xs text-muted-foreground">
-                      {batch.students} students • {batch.trainer} • {batch.day}
-                    </p>
+          <div className="grid gap-6 lg:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle>Programme health</CardTitle>
+                <CardDescription>{colleges} college{colleges === 1 ? '' : 's'} · {students} enrolled students · {percent(attendanceRate)} attendance</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {progress.length === 0 && <p className="text-sm text-muted-foreground">No programme progress has been calculated yet.</p>}
+                {(leadProgress ? [leadProgress, ...progress.filter((item) => item !== leadProgress)] : progress).map((row) => (
+                  <div key={row.programmeName} className="space-y-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <p className="text-sm font-medium">{row.programmeName}</p>
+                      <p className="text-xs text-muted-foreground">{row.completedSessions}/{row.plannedSessions} sessions · {row.activeBatches} batches · {row.totalStudentsEnrolled} students</p>
+                    </div>
+                    <Progress value={Number(row.completionPercentage) || 0} />
                   </div>
-                  <StatusBadge status={batch.status} />
-                </div>
+                ))}
+                <Button asChild size="sm" variant="outline"><Link to="/certificates">Check certificate eligibility</Link></Button>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>Recent activity</CardTitle>
+                <CardDescription>Latest audited actions.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                {audit.length === 0 && <p className="text-sm text-muted-foreground">No audited actions yet.</p>}
+                {audit.map((entry) => (
+                  <p key={entry.id} className="text-sm">
+                    <span className="text-muted-foreground">{formatWhen(entry.createdAt)} · </span>
+                    {entry.actor} · {entry.action}
+                  </p>
+                ))}
+                <Button asChild size="sm" variant="outline"><Link to="/audit">Open the audit log</Link></Button>
+              </CardContent>
+            </Card>
+          </div>
+
+          {programmes.length > 1 && (
+            <div className="flex flex-wrap gap-2">
+              {programmes.map((item) => (
+                <span key={item.id} className="inline-flex items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs">
+                  {item.name} <StatusBadge status={item.status} />
+                </span>
               ))}
             </div>
-          </CardContent>
-        </Card>
+          )}
 
-        {/* Quick Operations */}
-        <Card className="md:col-span-3">
-          <CardHeader>
-            <CardTitle>Quick Operations</CardTitle>
-            <CardDescription>Core administrative workflows</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            <Link to="/students/import" className="block">
-              <Button variant="outline" className="w-full justify-start h-12">
-                <GraduationCap className="mr-3 h-5 w-5 text-primary" />
-                <div className="text-left">
-                  <div className="text-sm font-semibold">Bulk Import Students</div>
-                  <div className="text-xs text-muted-foreground">Upload CSV or Excel for 400 students</div>
-                </div>
-              </Button>
-            </Link>
-
-            <Link to="/batches/allocate" className="block">
-              <Button variant="outline" className="w-full justify-start h-12">
-                <Layers className="mr-3 h-5 w-5 text-primary" />
-                <div className="text-left">
-                  <div className="text-sm font-semibold">Allocate Batches</div>
-                  <div className="text-xs text-muted-foreground">Auto-generate 10 batches & allocate</div>
-                </div>
-              </Button>
-            </Link>
-
-            <Link to="/curriculum" className="block">
-              <Button variant="outline" className="w-full justify-start h-12">
-                <CheckCircle2 className="mr-3 h-5 w-5 text-primary" />
-                <div className="text-left">
-                  <div className="text-sm font-semibold">Curriculum (10 Modules)</div>
-                  <div className="text-xs text-muted-foreground">Review 30-hour course objectives</div>
-                </div>
-              </Button>
-            </Link>
-
-            <Link to="/reports" className="block">
-              <Button variant="outline" className="w-full justify-start h-12">
-                <TrendingUp className="mr-3 h-5 w-5 text-primary" />
-                <div className="text-left">
-                  <div className="text-sm font-semibold">Analytics & Reports</div>
-                  <div className="text-xs text-muted-foreground">College delivery & attendance reports</div>
-                </div>
-              </Button>
-            </Link>
-          </CardContent>
-        </Card>
-      </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline" size="sm"><Link to="/students/import">Import students</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link to="/batches">Create a batch</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link to="/assignments">Publish an assignment</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link to="/reports">Open reports</Link></Button>
+          </div>
+        </>
+      )}
     </div>
   );
-};
+}

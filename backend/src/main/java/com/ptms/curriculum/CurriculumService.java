@@ -1,12 +1,18 @@
 package com.ptms.curriculum;
 
+import com.ptms.common.FileStorageService;
+import com.ptms.common.exception.BusinessException;
 import com.ptms.common.exception.ResourceNotFoundException;
 import com.ptms.programme.Programme;
 import com.ptms.programme.ProgrammeRepository;
+import com.ptms.assignment.AssignmentRepository;
+import com.ptms.timetable.TrainingSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -19,16 +25,33 @@ public class CurriculumService {
     private final CurriculumVersionRepository versionRepository;
     private final CurriculumModuleRepository moduleRepository;
     private final ProgrammeRepository programmeRepository;
+    private final LearningMaterialRepository materialRepository;
+    private final TrainingSessionRepository sessionRepository;
+    private final AssignmentRepository assignmentRepository;
+    private final FileStorageService fileStorageService;
 
     @Transactional(readOnly = true)
     public List<CurriculumDto.ModuleResponse> getModulesByProgramme(UUID programmeId) {
+        return versionRepository.findByProgrammeIdAndStatus(programmeId, "PUBLISHED")
+                .or(() -> versionRepository.findByProgrammeId(programmeId).stream().findFirst())
+                .map(version -> moduleRepository.findByCurriculumVersionIdOrderByDayNumberAsc(version.getId()).stream()
+                        .map(this::mapModuleToResponse)
+                        .collect(Collectors.toList()))
+                .orElse(List.of());
+    }
+
+    @Transactional
+    public CurriculumDto.VersionResponse ensureDraft(UUID programmeId) {
+        Programme programme = programmeRepository.findById(programmeId)
+                .orElseThrow(() -> new ResourceNotFoundException("Programme not found with id: " + programmeId));
         CurriculumVersion version = versionRepository.findByProgrammeIdAndStatus(programmeId, "PUBLISHED")
                 .or(() -> versionRepository.findByProgrammeId(programmeId).stream().findFirst())
-                .orElseThrow(() -> new ResourceNotFoundException("No curriculum version found for programme id: " + programmeId));
-
-        return moduleRepository.findByCurriculumVersionIdOrderByDayNumberAsc(version.getId()).stream()
-                .map(this::mapModuleToResponse)
-                .collect(Collectors.toList());
+                .orElseGet(() -> versionRepository.save(CurriculumVersion.builder()
+                        .programme(programme)
+                        .versionNumber(1)
+                        .status("DRAFT")
+                        .build()));
+        return mapVersionToResponse(version);
     }
 
     @Transactional(readOnly = true)
@@ -56,6 +79,31 @@ public class CurriculumService {
     }
 
     @Transactional
+    public CurriculumDto.ModuleResponse updateModule(UUID moduleId, CurriculumDto.CreateModuleRequest request) {
+        CurriculumModule module = moduleRepository.findById(moduleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module not found with id: " + moduleId));
+        module.setDayNumber(request.dayNumber());
+        module.setTitle(request.title());
+        if (request.durationHours() != null) module.setDurationHours(request.durationHours());
+        module.setObjectives(request.objectives());
+        module.setTeachingNotes(request.teachingNotes());
+        return mapModuleToResponse(moduleRepository.save(module));
+    }
+
+    @Transactional
+    public void deleteModule(UUID moduleId) {
+        CurriculumModule module = moduleRepository.findById(moduleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module not found with id: " + moduleId));
+        if (!sessionRepository.findByModuleId(moduleId).isEmpty()) {
+            throw new BusinessException("This day is already on a timetable. Move those sessions before deleting it.");
+        }
+        if (!assignmentRepository.findByModuleId(moduleId).isEmpty()) {
+            throw new BusinessException("This day still has assignments. Remove those assignments before deleting it.");
+        }
+        moduleRepository.delete(module);
+    }
+
+    @Transactional
     public CurriculumDto.VersionResponse publishCurriculum(UUID versionId) {
         CurriculumVersion version = versionRepository.findById(versionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Curriculum version not found with id: " + versionId));
@@ -65,6 +113,58 @@ public class CurriculumService {
         CurriculumVersion saved = versionRepository.save(version);
 
         return mapVersionToResponse(saved);
+    }
+
+    @Transactional
+    public CurriculumDto.MaterialResponse addMaterial(UUID moduleId, String title, MultipartFile file) {
+        CurriculumModule module = moduleRepository.findById(moduleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module not found with id: " + moduleId));
+        FileStorageService.Stored stored = fileStorageService.save(file, "materials");
+        LearningMaterial saved = materialRepository.save(LearningMaterial.builder()
+                .module(module)
+                .title(title == null || title.isBlank() ? stored.fileName() : title.trim())
+                .fileName(stored.fileName())
+                .storageKey(stored.storageKey())
+                .fileType(stored.fileType())
+                .fileSize(stored.fileSize())
+                .build());
+        return mapMaterial(saved);
+    }
+
+    @Transactional
+    public CurriculumDto.MaterialResponse addLink(UUID moduleId, String title, String url) {
+        if (url == null || !(url.startsWith("http://") || url.startsWith("https://"))) {
+            throw new BusinessException("Enter a link that starts with http:// or https://");
+        }
+        CurriculumModule module = moduleRepository.findById(moduleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Module not found with id: " + moduleId));
+        LearningMaterial saved = materialRepository.save(LearningMaterial.builder()
+                .module(module)
+                .title(title == null || title.isBlank() ? url : title.trim())
+                .fileName(url)
+                .storageKey(url)
+                .fileType("LINK")
+                .build());
+        return mapMaterial(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public Path materialFile(UUID materialId) {
+        LearningMaterial material = materialRepository.findById(materialId)
+                .orElseThrow(() -> new ResourceNotFoundException("Material not found with id: " + materialId));
+        return fileStorageService.resolve(material.getStorageKey());
+    }
+
+    private CurriculumDto.MaterialResponse mapMaterial(LearningMaterial material) {
+        boolean link = "LINK".equals(material.getFileType());
+        return new CurriculumDto.MaterialResponse(
+                material.getId(),
+                material.getTitle(),
+                link ? null : material.getFileName(),
+                material.getFileType(),
+                material.getFileSize(),
+                link ? material.getStorageKey() : null
+        );
     }
 
     public CurriculumDto.ModuleResponse mapModuleToResponse(CurriculumModule m) {
@@ -77,7 +177,7 @@ public class CurriculumService {
                 : List.of();
 
         List<CurriculumDto.MaterialResponse> materials = m.getMaterials() != null
-                ? m.getMaterials().stream().map(mat -> new CurriculumDto.MaterialResponse(mat.getId(), mat.getTitle(), mat.getFileName(), mat.getFileType(), mat.getFileSize())).collect(Collectors.toList())
+                ? m.getMaterials().stream().map(this::mapMaterial).collect(Collectors.toList())
                 : List.of();
 
         return new CurriculumDto.ModuleResponse(

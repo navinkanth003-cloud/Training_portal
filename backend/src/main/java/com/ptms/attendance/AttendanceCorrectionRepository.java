@@ -10,4 +10,7 @@ import java.util.UUID;
 public interface AttendanceCorrectionRepository extends JpaRepository<AttendanceCorrection, UUID> {
     List<AttendanceCorrection> findByStatus(String status);
     List<AttendanceCorrection> findByAttendanceRecordId(UUID attendanceId);
+
+    @org.springframework.data.jpa.repository.Query("SELECT c FROM AttendanceCorrection c JOIN c.attendanceRecord r WHERE r.student.id = :studentId ORDER BY c.createdAt DESC")
+    List<AttendanceCorrection> findForStudent(@org.springframework.data.repository.query.Param("studentId") UUID studentId);
 }

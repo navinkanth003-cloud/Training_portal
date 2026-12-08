@@ -3,6 +3,8 @@ package com.ptms.programme;
 import com.ptms.college.College;
 import com.ptms.college.CollegeRepository;
 import com.ptms.common.exception.ResourceNotFoundException;
+import com.ptms.curriculum.CurriculumVersion;
+import com.ptms.curriculum.CurriculumVersionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -17,6 +19,7 @@ public class ProgrammeService {
 
     private final ProgrammeRepository programmeRepository;
     private final CollegeRepository collegeRepository;
+    private final CurriculumVersionRepository curriculumVersionRepository;
 
     @Transactional(readOnly = true)
     public Page<ProgrammeDto.Response> getProgrammes(UUID collegeId, Pageable pageable) {
@@ -49,7 +52,13 @@ public class ProgrammeService {
                 .status("ACTIVE")
                 .build();
 
-        return mapToResponse(programmeRepository.save(programme));
+        Programme saved = programmeRepository.save(programme);
+        curriculumVersionRepository.save(CurriculumVersion.builder()
+                .programme(saved)
+                .versionNumber(1)
+                .status("DRAFT")
+                .build());
+        return mapToResponse(saved);
     }
 
     @Transactional

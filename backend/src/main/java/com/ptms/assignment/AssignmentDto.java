@@ -23,7 +23,11 @@ public class AssignmentDto {
             Boolean allowResubmission,
             String status,
             int submissionCount,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            String createdByName,
+            Boolean hasPromptAudio,
+            String responseType,
+            String audienceLabel
     ) {}
 
     public record CreateRequest(
@@ -36,7 +40,17 @@ public class AssignmentDto {
             String description,
             String instructions,
             LocalDateTime dueAt,
-            Boolean allowResubmission
+            Boolean allowResubmission,
+            String responseType,
+            List<UUID> studentIds
+    ) {}
+
+    public record UpdateRequest(
+            String title,
+            String description,
+            String instructions,
+            LocalDateTime dueAt,
+            String responseType
     ) {}
 
     public record SubmitRequest(
@@ -45,7 +59,10 @@ public class AssignmentDto {
 
             String content,
             String fileName,
-            String storageKey
+            String storageKey,
+            Boolean draft,
+            String audioName,
+            String audioKey
     ) {}
 
     public record SubmissionResponse(
@@ -62,7 +79,13 @@ public class AssignmentDto {
             BigDecimal marks,
             String teacherComments,
             String evaluatedByName,
-            LocalDateTime evaluatedAt
+            LocalDateTime evaluatedAt,
+            String audioName
+    ) {}
+
+    public record MineResponse(
+            Response assignment,
+            SubmissionResponse submission
     ) {}
 
     public record EvaluateRequest(

@@ -51,7 +51,8 @@ public class CurriculumDto {
             String title,
             String fileName,
             String fileType,
-            Long fileSize
+            Long fileSize,
+            String externalUrl
     ) {}
 
     public record CreateModuleRequest(

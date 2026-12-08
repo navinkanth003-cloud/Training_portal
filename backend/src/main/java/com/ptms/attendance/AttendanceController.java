@@ -6,6 +6,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -22,6 +23,15 @@ public class AttendanceController {
 
     private final AttendanceService attendanceService;
 
+    @GetMapping("/me")
+    @PreAuthorize("hasRole('STUDENT')")
+    @Operation(summary = "Attendance history for the signed-in student")
+    public ResponseEntity<ApiResponse<AttendanceDto.MyAttendance>> getMine(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.getMine(userDetails.getUserId())));
+    }
+
     @GetMapping("/sessions/{sessionId}")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
     @Operation(summary = "Get attendance records for a session")
@@ -30,7 +40,7 @@ public class AttendanceController {
     }
 
     @PostMapping("/sessions")
-    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'TEACHER')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
     @Operation(summary = "Mark attendance for students in a session")
     public ResponseEntity<ApiResponse<List<AttendanceDto.RecordResponse>>> markSessionAttendance(
             @Valid @RequestBody AttendanceDto.MarkSessionRequest request,
@@ -41,30 +51,36 @@ public class AttendanceController {
     }
 
     @PostMapping("/corrections")
-    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
     @Operation(summary = "Request an attendance correction")
     public ResponseEntity<ApiResponse<AttendanceDto.CorrectionResponse>> requestCorrection(
             @Valid @RequestBody AttendanceDto.CorrectionRequest request,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         UUID userId = userDetails != null ? userDetails.getUserId() : null;
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.requestCorrection(request, userId)));
+        boolean student = userDetails != null && userDetails.getAuthorities().stream()
+                .anyMatch(authority -> "ROLE_STUDENT".equals(authority.getAuthority()));
+        if (student && userId != null) {
+            attendanceService.assertStudentOwns(request.attendanceId(), userId);
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(attendanceService.requestCorrection(request, userId)));
     }
 
     @PutMapping("/corrections/{id}/review")
-    @PreAuthorize("hasRole('VENDOR_ADMIN')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Approve or reject an attendance correction request")
     public ResponseEntity<ApiResponse<AttendanceDto.CorrectionResponse>> reviewCorrection(
             @PathVariable UUID id,
             @RequestParam boolean approve,
+            @RequestParam(required = false) String decisionNote,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         UUID userId = userDetails != null ? userDetails.getUserId() : null;
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.approveCorrection(id, approve, userId)));
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.approveCorrection(id, approve, decisionNote, userId)));
     }
 
     @GetMapping("/corrections/pending")
-    @PreAuthorize("hasRole('VENDOR_ADMIN')")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Get pending attendance correction requests")
     public ResponseEntity<ApiResponse<List<AttendanceDto.CorrectionResponse>>> getPendingCorrections() {
         return ResponseEntity.ok(ApiResponse.success(attendanceService.getPendingCorrections()));
