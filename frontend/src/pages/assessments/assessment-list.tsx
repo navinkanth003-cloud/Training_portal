@@ -521,7 +521,7 @@ const StaffAssessmentList: React.FC = () => {
                             {answer.fileName && answer.answerId && !isAudioFile(answer.fileName) && (
                               <Button size="sm" variant="outline" onClick={() => apiDownload(`/assessments/answers/${answer.answerId}/file`, answer.fileName || 'answer')}>Download {answer.fileName}</Button>
                             )}
-                            {selected.status !== 'IN_PROGRESS' && (
+                            {(selected.status === 'SUBMITTED' || selected.status === 'AUTO_SUBMITTED') && (
                               <div className="grid gap-1">
                                 <Label>Mark for this question</Label>
                                 <Input
@@ -545,6 +545,8 @@ const StaffAssessmentList: React.FC = () => {
                       })}
                       {selected.status === 'IN_PROGRESS' ? (
                         <p className="text-sm text-muted-foreground">This student is still in the exam. The grade opens after they submit.</p>
+                      ) : selected.status === 'EVALUATED' ? (
+                        <p className="text-sm text-muted-foreground">This assessment is already graded{selected.totalScore != null ? ` (${selected.totalScore}${selected.maxMarks != null ? ` / ${selected.maxMarks}` : ''})` : ''}. The grade is final and cannot be changed.</p>
                       ) : (
                         <div className="grid gap-2">
                           <p className="text-sm font-medium">Total {((selected.answers ?? []).reduce((sum, answer) => {

@@ -478,6 +478,9 @@ public class AssessmentService {
         if ("IN_PROGRESS".equals(attempt.getStatus())) {
             throw new BusinessException("This student is still in the exam. Grade the paper after they submit");
         }
+        if ("EVALUATED".equals(attempt.getStatus())) {
+            throw new BusinessException("This assessment has already been graded");
+        }
         if (request.questions() == null || request.questions().isEmpty()) {
             throw new BusinessException("Enter a mark for each question");
         }

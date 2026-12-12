@@ -163,8 +163,8 @@ public class AssignmentService {
                         .build());
 
         boolean alreadyFinal = submission.getId() != null && submission.getStatus() != null && !"DRAFT".equals(submission.getStatus());
-        if (alreadyFinal && !Boolean.TRUE.equals(assignment.getAllowResubmission())) {
-            throw new BusinessException("Resubmission is not permitted for this assignment");
+        if (alreadyFinal) {
+            throw new BusinessException("This assignment is already submitted. It cannot be sent again");
         }
         if ("EVALUATED".equals(submission.getStatus()) && !Boolean.TRUE.equals(assignment.getAllowResubmission())) {
             throw new BusinessException("This submission has already been evaluated");

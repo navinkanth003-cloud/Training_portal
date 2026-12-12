@@ -93,7 +93,7 @@ export const StudentAssignments: React.FC = () => {
         if (filter === 'PENDING') return !submission || overdue;
         return status === filter;
       }).map(({ assignment, submission }) => {
-        const locked = Boolean(submission) && submission?.status !== 'DRAFT' && !assignment.allowResubmission;
+        const locked = Boolean(submission) && submission?.status !== 'DRAFT';
         const spoken = assignment.responseType === 'SPEAK';
         const draft = drafts[assignment.id] ?? { content: submission?.content || '' };
         return (
@@ -133,6 +133,10 @@ export const StudentAssignments: React.FC = () => {
                 </Button>
               )}
               <div className="grid gap-2">
+                {locked ? (
+                  <p className="text-sm text-muted-foreground">Submitted. This assignment cannot be sent again.</p>
+                ) : (
+                <>
                 {spoken ? (
                   <VoiceRecorder
                     label="Record your voice or upload an audio file"
@@ -159,9 +163,11 @@ export const StudentAssignments: React.FC = () => {
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" disabled={locked || (spoken ? !draft.audio : (!draft.content.trim() && !draft.file))} onClick={() => submit(assignment.id, true)}>Save draft</Button>
                   <Button size="sm" disabled={locked || (spoken ? !draft.audio : (!draft.content.trim() && !draft.file))} onClick={() => submit(assignment.id, false)}>
-                    {submission && submission.status !== 'DRAFT' ? 'Update submission' : 'Submit'}
+                    Submit
                   </Button>
                 </div>
+                </>
+                )}
               </div>
             </CardContent>
           </Card>
