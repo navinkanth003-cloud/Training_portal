@@ -24,9 +24,11 @@ export function WorkRow({
   return (
     <Link to={href} className="block rounded-lg border bg-card px-3 py-2.5 transition-colors hover:bg-accent/60">
       <p className="text-sm font-medium text-foreground">{title}</p>
-      <p className={cn('mt-0.5 text-xs', tone === 'warning' && 'text-warning', tone === 'danger' && 'text-destructive', tone === 'muted' && 'text-muted-foreground')}>
-        {detail}
-      </p>
+      {detail ? (
+        <p className={cn('mt-0.5 text-xs', tone === 'warning' && 'text-warning', tone === 'danger' && 'text-destructive', tone === 'muted' && 'text-muted-foreground')}>
+          {detail}
+        </p>
+      ) : null}
     </Link>
   );
 }

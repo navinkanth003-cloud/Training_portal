@@ -1,6 +1,7 @@
 package com.ptms.teacher;
 
 import com.ptms.batch.BatchEnrolmentRepository;
+import com.ptms.common.FileStorageService;
 import com.ptms.common.exception.BusinessException;
 import com.ptms.common.exception.DuplicateResourceException;
 import com.ptms.timetable.SessionTeacherAssignmentRepository;
@@ -13,6 +14,7 @@ import com.ptms.user.UserRole;
 import com.ptms.user.UserRoleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -35,10 +37,29 @@ public class TeacherService {
     private final PasswordEncoder passwordEncoder;
     private final SessionTeacherAssignmentRepository sessionAssignmentRepository;
     private final BatchEnrolmentRepository enrolmentRepository;
+    private final TeacherCertificationRepository certificationRepository;
+    private final FileStorageService fileStorageService;
 
     @Transactional(readOnly = true)
     public Page<TeacherDto.Response> getAllTeachers(Pageable pageable) {
-        return teacherRepository.findAll(pageable).map(this::mapToResponse);
+        return getAllTeachers(pageable, null);
+    }
+
+    @Transactional(readOnly = true)
+    public Page<TeacherDto.Response> getAllTeachers(Pageable pageable, java.util.Set<UUID> allowed) {
+        if (allowed == null) {
+            return teacherRepository.findAll(pageable).map(this::mapToResponse);
+        }
+        java.util.LinkedHashMap<UUID, TeacherDto.Response> rows = new java.util.LinkedHashMap<>();
+        sessionAssignmentRepository.findAll().forEach(row -> {
+            if (row.getSession() == null || row.getSession().getBatch() == null) return;
+            if (!allowed.contains(row.getSession().getBatch().getId())) return;
+            rows.putIfAbsent(row.getTeacher().getId(), mapToResponse(row.getTeacher()));
+        });
+        java.util.List<TeacherDto.Response> visible = new java.util.ArrayList<>(rows.values());
+        int start = (int) Math.min(pageable.getOffset(), visible.size());
+        int end = Math.min(start + pageable.getPageSize(), visible.size());
+        return new PageImpl<>(visible.subList(start, end), pageable, visible.size());
     }
 
     @Transactional(readOnly = true)
@@ -113,7 +134,78 @@ public class TeacherService {
                 .status("ACTIVE")
                 .build();
 
-        return mapToResponse(teacherRepository.save(teacher));
+        Teacher saved = teacherRepository.save(teacher);
+        saveCertifications(saved, request.certifications());
+        return mapToResponse(saved);
+    }
+
+    @Transactional
+    public TeacherDto.CertificationView addCertification(UUID teacherId, TeacherDto.CertificationInput request) {
+        Teacher teacher = teacherRepository.findById(teacherId)
+                .orElseThrow(() -> new ResourceNotFoundException("Teacher not found with id: " + teacherId));
+        if (request == null || request.title() == null || request.title().isBlank()) {
+            throw new BusinessException("A certification needs a name");
+        }
+        return toCertificationView(storeCertification(teacher, request));
+    }
+
+    @Transactional(readOnly = true)
+    public TeacherDto.CertificateFile certificationFile(UUID teacherId, UUID certificationId) {
+        TeacherCertification item = certificationRepository.findById(certificationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Certification not found"));
+        if (item.getTeacher() == null || !teacherId.equals(item.getTeacher().getId()) || item.getFileKey() == null || item.getFileKey().isBlank()) {
+            throw new ResourceNotFoundException("This certification has no file");
+        }
+        String name = item.getFileName() == null ? "certificate" : item.getFileName();
+        return new TeacherDto.CertificateFile(fileStorageService.resolve(item.getFileKey()), name);
+    }
+
+    private void saveCertifications(Teacher teacher, java.util.List<TeacherDto.CertificationInput> certifications) {
+        if (certifications == null) return;
+        for (TeacherDto.CertificationInput item : certifications) {
+            if (item == null || item.title() == null || item.title().isBlank()) continue;
+            storeCertification(teacher, item);
+        }
+    }
+
+    private TeacherCertification storeCertification(Teacher teacher, TeacherDto.CertificationInput item) {
+        TeacherCertification saved = certificationRepository.save(TeacherCertification.builder()
+                .teacher(teacher)
+                .title(item.title().trim())
+                .issuer(item.issuer() == null || item.issuer().isBlank() ? null : item.issuer().trim())
+                .issuedOn(item.issuedOn())
+                .build());
+        if (item.fileBase64() != null && !item.fileBase64().isBlank()) {
+            FileStorageService.Stored stored = fileStorageService.saveBytes(decodeFile(item.fileBase64()), certificateName(item.fileName()), "teacher-certificates");
+            saved.setFileName(stored.fileName());
+            saved.setFileKey(stored.storageKey());
+            saved = certificationRepository.save(saved);
+        }
+        return saved;
+    }
+
+    private TeacherDto.CertificationView toCertificationView(TeacherCertification item) {
+        boolean hasFile = item.getFileKey() != null && !item.getFileKey().isBlank();
+        return new TeacherDto.CertificationView(item.getId(), item.getTitle(), item.getIssuer(), item.getIssuedOn(), hasFile, item.getFileName());
+    }
+
+    private String certificateName(String name) {
+        String file = name == null ? "" : name.toLowerCase();
+        if (file.endsWith(".pdf") || file.endsWith(".png") || file.endsWith(".jpg") || file.endsWith(".jpeg") || file.endsWith(".gif") || file.endsWith(".webp") || file.endsWith(".doc") || file.endsWith(".docx")) {
+            return name;
+        }
+        throw new BusinessException("Use a PDF, a Word document, or an image");
+    }
+
+    private byte[] decodeFile(String raw) {
+        String payload = raw;
+        int comma = raw.indexOf(',');
+        if (raw.startsWith("data:") && comma >= 0) payload = raw.substring(comma + 1);
+        try {
+            return java.util.Base64.getDecoder().decode(payload.replaceAll("\\s", ""));
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException("The certificate file could not be read");
+        }
     }
 
     @Transactional
@@ -179,7 +271,10 @@ public class TeacherService {
                 teacher.getExperienceYears(),
                 teacher.getSpecialization(),
                 teacher.getStatus(),
-                teacher.getCreatedAt()
+                teacher.getCreatedAt(),
+                certificationRepository.findByTeacherIdOrderByIssuedOnDesc(teacher.getId()).stream()
+                        .map(this::toCertificationView)
+                        .toList()
         );
     }
 }

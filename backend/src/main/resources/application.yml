@@ -3,12 +3,10 @@ spring:
     name: ptms-backend
   profiles:
     active: dev
-
-management:
-  health:
-    mail:
-      enabled: false
-
+  servlet:
+    multipart:
+      max-file-size: 16MB
+      max-request-size: 16MB
   jpa:
     open-in-view: false
     hibernate:
@@ -18,24 +16,25 @@ management:
         format_sql: true
         jdbc:
           time_zone: UTC
-
   flyway:
     enabled: true
     locations: classpath:db/migration
     baseline-on-migrate: true
-
   jackson:
     serialization:
       write-dates-as-timestamps: false
     default-property-inclusion: non_null
 
-  servlet:
-    multipart:
-      max-file-size: 10MB
-      max-request-size: 10MB
+management:
+  health:
+    mail:
+      enabled: false
 
 server:
   port: 8080
+  tomcat:
+    max-http-form-post-size: 32MB
+    max-swallow-size: 32MB
   servlet:
     context-path: /
 

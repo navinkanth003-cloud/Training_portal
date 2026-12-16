@@ -131,9 +131,7 @@ export const TimetablePage: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title={hasRole('TEACHER') ? 'My schedule' : hasRole('STUDENT') ? 'Timetable' : 'Timetable'}
-        description={canEdit
-          ? `${iso(range.start)} to ${iso(range.end)}. An admin adds a class and assigns the trainer. Trainers and students follow the timetable.`
-          : `${iso(range.start)} to ${iso(range.end)}. Your college or the programme admin sets these classes.`}
+        description={`${iso(range.start)} to ${iso(range.end)}`}
       >
         <Button size="sm" variant="outline" onClick={async () => {
           const response = await apiClient.get('/timetable/calendar.ics', { responseType: 'blob' });

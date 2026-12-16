@@ -47,4 +47,16 @@ public class AssessmentQuestion extends BaseEntity {
     @Column(name = "scoring", nullable = false, length = 30)
     @Builder.Default
     private String scoring = "ALL_OR_NOTHING";
+
+    @Column(name = "image_name")
+    private String imageName;
+
+    @Column(name = "image_key", length = 500)
+    private String imageKey;
+
+    @Column(name = "audio_name")
+    private String audioName;
+
+    @Column(name = "audio_key", length = 500)
+    private String audioKey;
 }

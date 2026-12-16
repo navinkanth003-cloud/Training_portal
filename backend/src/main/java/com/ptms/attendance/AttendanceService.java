@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -93,9 +94,15 @@ public class AttendanceService {
     }
 
     @Transactional
-    public AttendanceDto.CorrectionResponse approveCorrection(UUID correctionId, boolean approve, String decisionNote, UUID approvedByUserId) {
+    public AttendanceDto.CorrectionResponse approveCorrection(UUID correctionId, boolean approve, String decisionNote, UUID approvedByUserId, Set<UUID> allowed) {
         AttendanceCorrection correction = correctionRepository.findById(correctionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Correction request not found with id: " + correctionId));
+        if (allowed != null) {
+            var batch = correction.getAttendanceRecord().getSession().getBatch();
+            if (batch == null || !allowed.contains(batch.getId())) {
+                throw new BusinessException("That record is outside the batches you can access");
+            }
+        }
 
         User approvedBy = approvedByUserId != null ? userRepository.findById(approvedByUserId).orElse(null) : null;
         correction.setApprovedBy(approvedBy);
@@ -128,8 +135,10 @@ public class AttendanceService {
     }
 
     @Transactional(readOnly = true)
-    public List<AttendanceDto.CorrectionResponse> getPendingCorrections() {
+    public List<AttendanceDto.CorrectionResponse> getPendingCorrections(Set<UUID> allowed) {
         return correctionRepository.findByStatus("PENDING").stream()
+                .filter(item -> allowed == null || (item.getAttendanceRecord().getSession().getBatch() != null
+                        && allowed.contains(item.getAttendanceRecord().getSession().getBatch().getId())))
                 .map(this::mapCorrectionToResponse)
                 .collect(Collectors.toList());
     }

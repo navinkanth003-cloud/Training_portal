@@ -36,10 +36,9 @@ export const CertificatesPage: React.FC = () => {
       try {
         if (student) setMine(await apiGet<Certificate[]>('/certificates/mine'));
         if (vendor) {
-          const [studentPage, programmePage, current] = await Promise.all([
+          const [studentPage, programmePage] = await Promise.all([
             apiGet<SpringPage<Student>>('/students', { page: 0, size: 100 }),
             apiGet<SpringPage<Programme>>('/programmes', { page: 0, size: 20 }),
-            apiGet<Settings>('/settings'),
           ]);
           const nextStudents = rowsOf(studentPage);
           const nextProgrammes = rowsOf(programmePage);
@@ -47,7 +46,7 @@ export const CertificatesPage: React.FC = () => {
           setProgrammes(nextProgrammes);
           setStudentId(nextStudents[0]?.id || '');
           setProgrammeId(nextProgrammes[0]?.id || '');
-          setSettings(current);
+          setSettings(await apiGet<Settings>('/settings'));
         }
       } catch (err) {
         setError(getErrorMessage(err));
@@ -58,7 +57,7 @@ export const CertificatesPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Certificates" description="A certificate is issued when attendance and completed sessions both meet the vendor's thresholds." />
+      <PageHeader title="Certificates" />
       <Banner error={error} notice={notice} />
       {student && (
         <Card>

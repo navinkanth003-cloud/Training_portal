@@ -2,6 +2,7 @@ package com.ptms.support;
 
 import com.ptms.common.exception.BusinessException;
 import com.ptms.common.exception.ResourceNotFoundException;
+import com.ptms.student.StudentRepository;
 import com.ptms.user.User;
 import com.ptms.user.UserRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ public class SupportService {
 
     private final SupportRequestRepository repository;
     private final UserRepository userRepository;
+    private final StudentRepository studentRepository;
 
     @Transactional
     public Ticket create(UUID userId, String category, String subject, String message) {
@@ -42,14 +44,29 @@ public class SupportService {
     }
 
     @Transactional(readOnly = true)
-    public List<Ticket> all() {
-        return repository.findRecent().stream().map(this::map).toList();
+    public List<Ticket> all(UUID collegeId) {
+        return repository.findRecent().stream()
+                .filter(row -> collegeId == null || inCollege(row.getRequester(), collegeId))
+                .map(this::map)
+                .toList();
+    }
+
+    private boolean inCollege(User user, UUID collegeId) {
+        if (user.getUserRoles() != null && user.getUserRoles().stream().anyMatch(role -> role.getCollege() != null && collegeId.equals(role.getCollege().getId()))) {
+            return true;
+        }
+        return studentRepository.findByUserId(user.getId())
+                .map(student -> student.getCollege() != null && collegeId.equals(student.getCollege().getId()))
+                .orElse(false);
     }
 
     @Transactional
-    public Ticket respond(UUID id, UUID staffId, String response, String status) {
+    public Ticket respond(UUID id, UUID staffId, String response, String status, UUID collegeId) {
         SupportRequest request = repository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Support request not found"));
+        if (collegeId != null && !inCollege(request.getRequester(), collegeId)) {
+            throw new BusinessException("That record is outside your college");
+        }
         request.setResponse(response);
         request.setStatus(status == null || status.isBlank() ? "ANSWERED" : status.trim().toUpperCase());
         request.setRespondedBy(userRepository.findById(staffId).orElse(null));

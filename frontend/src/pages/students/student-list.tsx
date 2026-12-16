@@ -113,7 +113,7 @@ export const StudentListPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Students" description={hasRole('TEACHER') ? 'Only the students in batches on your timetable. A student taught by another trainer is not listed here.' : 'Enrolment, batch, and attendance for this college.'}>
+      <PageHeader title="Students">
         {canEdit && (
           <Link to="/students/import">
             <Button variant="outline" size="sm"><Upload className="mr-2 h-4 w-4" /> Bulk Import (Excel/CSV)</Button>
@@ -161,7 +161,7 @@ export const StudentListPage: React.FC = () => {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.length === 0 && <TableRow><TableCell colSpan={8} className="text-sm text-muted-foreground">{hasRole('TEACHER') ? 'No students yet. An admin schedules you on a batch, and every student in those batches is listed here.' : 'No students match this search.'}</TableCell></TableRow>}
+                {rows.length === 0 && <TableRow><TableCell colSpan={8} className="text-sm text-muted-foreground">No students match this search.</TableCell></TableRow>}
                 {rows.map((student) => (
                   <TableRow key={student.id}>
                     <TableCell className="font-mono text-xs font-semibold">{student.registerNumber}</TableCell>
@@ -206,22 +206,32 @@ export const StudentListPage: React.FC = () => {
       </Dialog>
 
       <Dialog open={Boolean(selected)} onOpenChange={(value) => !value && setSelected(null)}>
-        <DialogContent>
-          <DialogHeader><DialogTitle>{selected?.fullName}</DialogTitle></DialogHeader>
-          <div className="space-y-1 text-sm">
-            <p>{selected?.registerNumber} • {selected?.email}</p>
-            <p>{selected?.department} • Year {selected?.yearOfStudy} • {selected?.batchName || 'No batch yet'}</p>
-            <p className="text-muted-foreground">{summary}</p>
-            <p className="pt-2 font-medium">Staff notes</p>
-            <p className="text-muted-foreground">Students cannot see these notes.</p>
-            {notes.length === 0 && <p className="text-muted-foreground">No note yet.</p>}
-            {notes.map((item) => (
-              <p key={item.id}>{item.body} — {item.authorName}</p>
-            ))}
-            <Textarea value={note} placeholder="Private note for staff" onChange={(event) => setNote(event.target.value)} />
+        <DialogContent className="max-h-[90vh] w-[calc(100%-1.5rem)] max-w-lg overflow-hidden">
+          <DialogHeader className="shrink-0 pr-8"><DialogTitle className="break-words">{selected?.fullName}</DialogTitle></DialogHeader>
+          <div className="min-h-0 flex-1 space-y-4 overflow-y-auto text-sm">
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div><dt className="text-xs text-muted-foreground">Register number</dt><dd className="break-words">{selected?.registerNumber}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Email</dt><dd className="break-words">{selected?.email}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Department</dt><dd className="break-words">{selected?.department || '—'}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">Year</dt><dd>{selected?.yearOfStudy || '—'}</dd></div>
+              <div className="sm:col-span-2"><dt className="text-xs text-muted-foreground">Batch</dt><dd className="break-words">{selected?.batchName || 'No batch yet'}</dd></div>
+            </dl>
+            {summary && <p className="break-words text-muted-foreground">{summary}</p>}
+            <div className="space-y-2">
+              <p className="font-medium">Staff notes</p>
+              <p className="text-muted-foreground">Students cannot see these notes.</p>
+              {notes.length === 0 && <p className="text-muted-foreground">No note yet.</p>}
+              {notes.map((item) => (
+                <div key={item.id} className="rounded-md border p-3">
+                  <p className="whitespace-pre-wrap break-words">{item.body}</p>
+                  <p className="mt-1 break-words text-xs text-muted-foreground">{item.authorName}</p>
+                </div>
+              ))}
+              <Textarea value={note} placeholder="Private note for staff" onChange={(event) => setNote(event.target.value)} />
+            </div>
           </div>
-          <DialogFooter>
-            <Button variant="outline" disabled={!selected || !note.trim()} onClick={async () => {
+          <DialogFooter className="shrink-0 flex-col gap-2 sm:flex-col sm:space-x-0">
+            <Button className="w-full" variant="outline" disabled={!selected || !note.trim()} onClick={async () => {
               if (!selected) return;
               try {
                 const saved = await apiSend<{ id: string; body: string; authorName: string; createdAt?: string }>('post', `/students/${selected.id}/notes`, { body: note });
@@ -231,7 +241,7 @@ export const StudentListPage: React.FC = () => {
                 setSummary(getErrorMessage(err));
               }
             }}>Save note</Button>
-            <Link to="/attendance"><Button variant="outline">Open attendance</Button></Link>
+            <Link to="/attendance" className="w-full"><Button variant="outline" className="w-full">Open attendance</Button></Link>
             {hasRole(['VENDOR_ADMIN', 'COLLEGE_ADMIN']) && selected?.userId && (
               <Button onClick={async () => {
                 try {
@@ -241,7 +251,7 @@ export const StudentListPage: React.FC = () => {
                 } catch (err) {
                   setSummary(getErrorMessage(err));
                 }
-              }}>Issue temporary password</Button>
+              }} className="w-full">Issue temporary password</Button>
             )}
           </DialogFooter>
         </DialogContent>

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { PageHeader } from '@/components/shared/page-header';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -74,7 +74,7 @@ export const MarkAttendancePage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Mark attendance" description="Choose a session, set each learner, then save.">
+      <PageHeader title="Mark attendance">
         <Button variant="outline" size="sm" onClick={() => setRecords((rows) => rows.map((row) => ({ ...row, status: 'PRESENT' })))}>Mark all present</Button>
         <Button size="sm" onClick={save} disabled={!sessionId || records.length === 0 || saving}>{saving ? 'Saving...' : 'Save attendance'}</Button>
       </PageHeader>
@@ -82,7 +82,6 @@ export const MarkAttendancePage: React.FC = () => {
       <Card>
         <CardHeader>
           <CardTitle>Session</CardTitle>
-          <CardDescription>Only learners enrolled in the session batch are listed.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <Select value={sessionId} onValueChange={setSessionId}>

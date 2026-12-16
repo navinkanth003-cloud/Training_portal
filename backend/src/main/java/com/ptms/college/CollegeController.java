@@ -1,6 +1,9 @@
 package com.ptms.college;
 
+import com.ptms.auth.CustomUserDetails;
 import com.ptms.common.ApiResponse;
+import com.ptms.common.TeachingScope;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,18 +24,26 @@ import java.util.UUID;
 public class CollegeController {
 
     private final CollegeService collegeService;
+    private final TeachingScope teachingScope;
 
     @GetMapping
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Get all colleges with pagination")
-    public ResponseEntity<ApiResponse<Page<CollegeDto.Response>>> getAllColleges(Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.success(collegeService.getAllColleges(pageable)));
+    public ResponseEntity<ApiResponse<Page<CollegeDto.Response>>> getAllColleges(
+            Pageable pageable,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(collegeService.getAllColleges(pageable, teachingScope.requiredCollege(user))));
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Get college by ID")
-    public ResponseEntity<ApiResponse<CollegeDto.Response>> getCollegeById(@PathVariable UUID id) {
+    public ResponseEntity<ApiResponse<CollegeDto.Response>> getCollegeById(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        teachingScope.assertSameCollege(user, id);
         return ResponseEntity.ok(ApiResponse.success(collegeService.getCollegeById(id)));
     }
 

@@ -10,5 +10,11 @@ import java.util.UUID;
 @Repository
 public interface CurriculumVersionRepository extends JpaRepository<CurriculumVersion, UUID> {
     List<CurriculumVersion> findByProgrammeId(UUID programmeId);
-    Optional<CurriculumVersion> findByProgrammeIdAndStatus(UUID programmeId, String status);
+    List<CurriculumVersion> findByProgrammeIdAndStatusOrderByVersionNumberDesc(UUID programmeId, String status);
+
+    default Optional<CurriculumVersion> currentForProgramme(UUID programmeId) {
+        List<CurriculumVersion> published = findByProgrammeIdAndStatusOrderByVersionNumberDesc(programmeId, "PUBLISHED");
+        if (!published.isEmpty()) return Optional.of(published.get(0));
+        return findByProgrammeId(programmeId).stream().findFirst();
+    }
 }

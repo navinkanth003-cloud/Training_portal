@@ -126,6 +126,11 @@ public class AssignmentService {
                 );
             });
         }
+        attachImage(saved, request.imageFileName(), request.imageBase64());
+        attachAudio(saved, request.audioFileName(), request.audioBase64());
+        if ("LISTEN".equals(saved.getResponseType()) && (saved.getPromptAudioKey() == null || saved.getPromptAudioKey().isBlank())) {
+            throw new BusinessException("A listening assignment needs an audio clip");
+        }
         return mapToResponse(saved);
     }
 
@@ -141,7 +146,47 @@ public class AssignmentService {
         if (request.responseType() != null && !request.responseType().isBlank()) {
             assignment.setResponseType(responseType(request.responseType()));
         }
+        attachImage(assignment, request.imageFileName(), request.imageBase64());
+        attachAudio(assignment, request.audioFileName(), request.audioBase64());
+        if ("LISTEN".equals(assignment.getResponseType()) && (assignment.getPromptAudioKey() == null || assignment.getPromptAudioKey().isBlank())) {
+            throw new BusinessException("A listening assignment needs an audio clip");
+        }
         return mapToResponse(assignmentRepository.save(assignment));
+    }
+
+    private void attachImage(Assignment assignment, String fileName, String imageBase64) {
+        if (imageBase64 == null || imageBase64.isBlank()) return;
+        String name = fileName == null ? "" : fileName.toLowerCase();
+        if (!(name.endsWith(".png") || name.endsWith(".jpg") || name.endsWith(".jpeg") || name.endsWith(".gif") || name.endsWith(".webp"))) {
+            throw new BusinessException("Use a PNG, JPG, GIF, or WEBP image");
+        }
+        FileStorageService.Stored stored = fileStorageService.saveBytes(decodeImage(imageBase64), fileName, "assignment-images");
+        assignment.setPromptImageName(stored.fileName());
+        assignment.setPromptImageKey(stored.storageKey());
+        assignmentRepository.save(assignment);
+    }
+
+    private void attachAudio(Assignment assignment, String fileName, String audioBase64) {
+        if (audioBase64 == null || audioBase64.isBlank()) return;
+        String name = fileName == null ? "" : fileName.toLowerCase();
+        if (!(name.endsWith(".mp3") || name.endsWith(".wav") || name.endsWith(".m4a") || name.endsWith(".ogg") || name.endsWith(".webm"))) {
+            throw new BusinessException("Use an MP3, WAV, M4A, OGG, or WEBM audio file");
+        }
+        FileStorageService.Stored stored = fileStorageService.saveBytes(decodeImage(audioBase64), fileName, "assignment-audio");
+        assignment.setPromptAudioName(stored.fileName());
+        assignment.setPromptAudioKey(stored.storageKey());
+        assignmentRepository.save(assignment);
+    }
+
+    private byte[] decodeImage(String raw) {
+        String data = raw.trim();
+        int comma = data.indexOf(',');
+        if (data.startsWith("data:") && comma >= 0) data = data.substring(comma + 1);
+        try {
+            return java.util.Base64.getDecoder().decode(data);
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException("The image could not be read");
+        }
     }
 
     @Transactional
@@ -227,6 +272,40 @@ public class AssignmentService {
         return mapToResponse(assignmentRepository.save(assignment));
     }
 
+    @Transactional
+    public AssignmentDto.Response savePromptImage(UUID id, MultipartFile file, Set<UUID> allowed) {
+        Assignment assignment = assignmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Assignment not found with id: " + id));
+        assertAssignment(assignment, allowed);
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("Choose an image file");
+        }
+        String incoming = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase();
+        if (!(incoming.endsWith(".png") || incoming.endsWith(".jpg") || incoming.endsWith(".jpeg") || incoming.endsWith(".gif") || incoming.endsWith(".webp"))) {
+            throw new BusinessException("Use a PNG, JPG, GIF, or WEBP image");
+        }
+        FileStorageService.Stored stored = fileStorageService.save(file, "assignment-images");
+        assignment.setPromptImageName(stored.fileName());
+        assignment.setPromptImageKey(stored.storageKey());
+        return mapToResponse(assignmentRepository.save(assignment));
+    }
+
+    @Transactional(readOnly = true)
+    public Download promptImage(UUID id, UUID userId, boolean student, Set<UUID> allowed) {
+        Assignment assignment = assignmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Assignment not found with id: " + id));
+        if (student) {
+            assertStudentAssignment(assignment, userId);
+        } else {
+            assertAssignment(assignment, allowed);
+        }
+        if (assignment.getPromptImageKey() == null || assignment.getPromptImageKey().isBlank()) {
+            throw new ResourceNotFoundException("This assignment has no image");
+        }
+        String name = assignment.getPromptImageName() == null ? "question.png" : assignment.getPromptImageName();
+        return new Download(fileStorageService.resolve(assignment.getPromptImageKey()), name);
+    }
+
     @Transactional(readOnly = true)
     public Download promptAudio(UUID id, UUID userId, boolean student, Set<UUID> allowed) {
         Assignment assignment = assignmentRepository.findById(id)
@@ -293,6 +372,9 @@ public class AssignmentService {
         if ("DRAFT".equals(submission.getStatus())) {
             throw new BusinessException("This response is still a draft");
         }
+        if ("EVALUATED".equals(submission.getStatus())) {
+            throw new BusinessException("This assignment has already been graded");
+        }
         assertAssignment(submission.getAssignment(), allowed);
         User evaluator = evaluatorUserId != null ? userRepository.findById(evaluatorUserId).orElse(null) : null;
 
@@ -303,14 +385,16 @@ public class AssignmentService {
         submission.setStatus("EVALUATED");
 
         AssignmentSubmission saved = submissionRepository.save(submission);
-        notificationService.createNotification(
-                saved.getStudent().getUser().getId(),
-                "Assignment evaluated",
-                saved.getAssignment().getTitle() + " was scored " + saved.getMarks() + ".",
-                "ASSIGNMENT",
-                "ASSIGNMENT",
-                saved.getAssignment().getId()
-        );
+        if (saved.getStudent().getUser() != null) {
+            notificationService.createNotification(
+                    saved.getStudent().getUser().getId(),
+                    "Assignment evaluated",
+                    saved.getAssignment().getTitle() + " was scored " + saved.getMarks() + ".",
+                    "ASSIGNMENT",
+                    "ASSIGNMENT",
+                    saved.getAssignment().getId()
+            );
+        }
         auditService.record(evaluatorUserId, "ASSIGNMENT_EVALUATED", "ASSIGNMENT", saved.getAssignment().getId(),
                 saved.getStudent().getRegisterNumber() + " scored " + saved.getMarks());
         return mapSubmissionToResponse(saved);
@@ -406,7 +490,14 @@ public class AssignmentService {
     }
 
     public AssignmentDto.Response mapToResponse(Assignment a) {
-        int submissionCount = a.getSubmissions() != null ? a.getSubmissions().size() : 0;
+        int submissionCount = 0;
+        int pendingGradeCount = 0;
+        int evaluatedCount = 0;
+        for (AssignmentSubmission submission : submissionRepository.findByAssignmentId(a.getId())) {
+            submissionCount++;
+            if ("EVALUATED".equals(submission.getStatus())) evaluatedCount++;
+            else if (submission.getStatus() != null && !"DRAFT".equals(submission.getStatus())) pendingGradeCount++;
+        }
         return new AssignmentDto.Response(
                 a.getId(),
                 a.getModule() != null ? a.getModule().getId() : null,
@@ -424,7 +515,10 @@ public class AssignmentService {
                 a.getCreatedByUser() != null ? a.getCreatedByUser().getFullName() : null,
                 a.getPromptAudioKey() != null && !a.getPromptAudioKey().isBlank(),
                 a.getResponseType() == null ? "WRITTEN" : a.getResponseType(),
-                audienceLabel(a)
+                audienceLabel(a),
+                pendingGradeCount,
+                evaluatedCount,
+                a.getPromptImageKey() != null && !a.getPromptImageKey().isBlank()
         );
     }
 
@@ -438,7 +532,9 @@ public class AssignmentService {
     }
 
     private String responseType(String raw) {
-        return "SPEAK".equalsIgnoreCase(raw) ? "SPEAK" : "WRITTEN";
+        if ("SPEAK".equalsIgnoreCase(raw)) return "SPEAK";
+        if ("LISTEN".equalsIgnoreCase(raw)) return "LISTEN";
+        return "WRITTEN";
     }
 
     public AssignmentDto.SubmissionResponse mapSubmissionToResponse(AssignmentSubmission s) {

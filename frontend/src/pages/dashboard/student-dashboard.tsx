@@ -104,17 +104,12 @@ export const StudentDashboard: React.FC = () => {
   }, [today]);
 
   const ratio = planned ? Math.min(100, (completed / planned) * 100) : 0;
-  const line = nextSession?.sessionDate === today
-    ? 'Your next class is on today’s timetable.'
-    : openWork.length
-      ? 'You have work waiting to be handed in.'
-      : 'Here is where your training stands.';
 
   return (
     <div className="space-y-6">
       <PageHeader
         title={me ? `Hello, ${me.fullName}` : 'Your learning'}
-        description={me ? `${line} ${me.batchName || 'No batch yet'}${me.programmeName ? ` · ${me.programmeName}` : ''}` : 'Your next class, progress, and work to hand in.'}
+        description={me ? `${me.batchName || 'No batch yet'}${me.programmeName ? ` · ${me.programmeName}` : ''}` : undefined}
       />
       <Banner error={error} />
       {loading && <LoadingState />}
@@ -158,7 +153,6 @@ export const StudentDashboard: React.FC = () => {
             <Card>
               <CardHeader>
                 <CardTitle>Attendance</CardTitle>
-                <CardDescription>Present and late count. Excused sessions stay out of the percentage.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 <p className="text-2xl font-semibold">{summary ? percent(summary.attendancePercentage) : '—'}</p>
@@ -175,10 +169,9 @@ export const StudentDashboard: React.FC = () => {
           <Card>
             <CardHeader>
               <CardTitle>To do</CardTitle>
-              <CardDescription>Assignments still open, and published assessments you have not finished.</CardDescription>
             </CardHeader>
             <CardContent>
-              <WorkList empty="Nothing is waiting. Check back when a new assignment or assessment is published.">
+              <WorkList empty="Nothing is waiting.">
                 {openWork.map((item) => {
                   const due = item.assignment.dueAt ? new Date(item.assignment.dueAt) : null;
                   const overdue = Boolean(due && due.getTime() < Date.now());
@@ -204,7 +197,6 @@ export const StudentDashboard: React.FC = () => {
           <Card>
             <CardHeader>
               <CardTitle>Recorded skill scores</CardTitle>
-              <CardDescription>These appear only after a trainer records them. Nothing here is estimated.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               {skills.length === 0 && <p className="text-sm text-muted-foreground">No trainer score has been recorded yet.</p>}
@@ -221,10 +213,12 @@ export const StudentDashboard: React.FC = () => {
                   </div>
                 );
               })}
-              <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
-                <p>{comparison?.preScore == null ? 'Pre-training waits for your trainer to save a grade on a Pre-training assessment.' : `${comparison.preTitle}: ${comparison.preScore} / ${comparison.preMax}${comparison.preGradedBy ? ` • ${comparison.preGradedBy}` : ''}`}</p>
-                <p>{comparison?.postScore == null ? 'Post-training waits for your trainer to save a grade on a Post-training assessment.' : `${comparison.postTitle}: ${comparison.postScore} / ${comparison.postMax}${comparison.postGradedBy ? ` • ${comparison.postGradedBy}` : ''}`}</p>
-              </div>
+              {(comparison?.preScore != null || comparison?.postScore != null) && (
+                <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+                  {comparison?.preScore != null && <p>{comparison.preTitle}: {comparison.preScore} / {comparison.preMax}{comparison.preGradedBy ? ` • ${comparison.preGradedBy}` : ''}</p>}
+                  {comparison?.postScore != null && <p>{comparison.postTitle}: {comparison.postScore} / {comparison.postMax}{comparison.postGradedBy ? ` • ${comparison.postGradedBy}` : ''}</p>}
+                </div>
+              )}
               <Button asChild size="sm" variant="outline"><Link to="/progress">Open my progress</Link></Button>
             </CardContent>
           </Card>
@@ -233,7 +227,6 @@ export const StudentDashboard: React.FC = () => {
             <Card>
               <CardHeader>
                 <CardTitle>Recognition</CardTitle>
-                <CardDescription>Points already earned. They do not change marks or certificates.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
                 <p className="text-2xl font-semibold">{points ?? 0} points</p>

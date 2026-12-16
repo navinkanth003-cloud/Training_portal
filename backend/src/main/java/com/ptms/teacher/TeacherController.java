@@ -6,9 +6,13 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -30,8 +34,11 @@ public class TeacherController {
     @GetMapping
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
     @Operation(summary = "Get all teachers with pagination")
-    public ResponseEntity<ApiResponse<Page<TeacherDto.Response>>> getAllTeachers(Pageable pageable) {
-        return ResponseEntity.ok(ApiResponse.success(teacherService.getAllTeachers(pageable)));
+    public ResponseEntity<ApiResponse<Page<TeacherDto.Response>>> getAllTeachers(
+            Pageable pageable,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(teacherService.getAllTeachers(pageable, teachingScope.allowedBatchIds(user))));
     }
 
     @GetMapping("/me")
@@ -76,6 +83,42 @@ public class TeacherController {
     ) {
         teachingScope.assertOwnTeacher(user, id);
         return ResponseEntity.ok(ApiResponse.success(teacherService.updateTeacher(id, request)));
+    }
+
+    @PostMapping("/{id}/certifications")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
+    @Operation(summary = "Add a certification to a trainer profile")
+    public ResponseEntity<ApiResponse<TeacherDto.CertificationView>> addCertification(
+            @PathVariable UUID id,
+            @RequestBody TeacherDto.CertificationInput request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(teacherService.addCertification(id, request)));
+    }
+
+    @GetMapping("/{id}/certifications/{certificationId}/file")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
+    @Operation(summary = "Open a trainer certificate file")
+    public ResponseEntity<Resource> certificationFile(
+            @PathVariable UUID id,
+            @PathVariable UUID certificationId,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        teachingScope.assertOwnTeacher(user, id);
+        TeacherDto.CertificateFile download = teacherService.certificationFile(id, certificationId);
+        String safe = download.fileName() == null ? "certificate" : download.fileName().replace("\"", "");
+        String lower = safe.toLowerCase();
+        String type = lower.endsWith(".png") ? "image/png"
+                : lower.endsWith(".jpg") || lower.endsWith(".jpeg") ? "image/jpeg"
+                : lower.endsWith(".gif") ? "image/gif"
+                : lower.endsWith(".webp") ? "image/webp"
+                : lower.endsWith(".pdf") ? "application/pdf"
+                : lower.endsWith(".docx") ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                : lower.endsWith(".doc") ? "application/msword"
+                : "application/octet-stream";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + safe + "\"")
+                .contentType(MediaType.parseMediaType(type))
+                .body(new FileSystemResource(download.path()));
     }
 
     @PostMapping("/{id}/availability")

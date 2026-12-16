@@ -46,7 +46,7 @@ export const SupportPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Support" description="Ask about timetable, attendance, assignments, or login. An admin answers here." />
+      <PageHeader title="Support" />
       <Banner error={error} notice={notice} />
       <Card>
         <CardHeader><CardTitle>New request</CardTitle></CardHeader>

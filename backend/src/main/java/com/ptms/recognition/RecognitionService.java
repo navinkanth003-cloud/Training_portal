@@ -8,8 +8,6 @@ import com.ptms.common.exception.ResourceNotFoundException;
 import com.ptms.notification.NotificationService;
 import com.ptms.student.Student;
 import com.ptms.student.StudentRepository;
-import com.ptms.teacher.TeacherRepository;
-import com.ptms.timetable.TrainingSessionRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -17,7 +15,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -31,8 +28,6 @@ public class RecognitionService {
     private final StudentRepository studentRepository;
     private final BatchRepository batchRepository;
     private final BatchEnrolmentRepository enrolmentRepository;
-    private final TeacherRepository teacherRepository;
-    private final TrainingSessionRepository sessionRepository;
     private final NotificationService notificationService;
 
     @Transactional
@@ -66,8 +61,8 @@ public class RecognitionService {
     }
 
     @Transactional(readOnly = true)
-    public List<BoardRow> board(UUID userId, boolean teacher, UUID batchId) {
-        List<Batch> batches = visibleBatches(userId, teacher, batchId);
+    public List<BoardRow> board(Set<UUID> allowed, UUID batchId) {
+        List<Batch> batches = visibleBatches(allowed, batchId);
         List<BoardRow> rows = new ArrayList<>();
         for (Batch batch : batches) {
             enrolmentRepository.findActiveWithStudentByBatchId(batch.getId()).forEach(enrolment -> {
@@ -85,20 +80,14 @@ public class RecognitionService {
         return rows;
     }
 
-    private List<Batch> visibleBatches(UUID userId, boolean teacher, UUID batchId) {
-        if (!teacher) {
-            if (batchId == null) {
-                return batchRepository.findAll();
-            }
+    private List<Batch> visibleBatches(Set<UUID> allowed, UUID batchId) {
+        if (batchId != null && allowed != null && !allowed.contains(batchId)) {
+            throw new BusinessException("That batch is outside the batches you can access");
+        }
+        if (allowed == null) {
+            if (batchId == null) return batchRepository.findAll();
             return List.of(batchRepository.findById(batchId)
                     .orElseThrow(() -> new ResourceNotFoundException("Batch not found")));
-        }
-        var trainer = teacherRepository.findByUserId(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Teacher profile not found"));
-        Set<UUID> allowed = new LinkedHashSet<>();
-        sessionRepository.findByTeacherId(trainer.getId()).forEach(session -> allowed.add(session.getBatch().getId()));
-        if (batchId != null && !allowed.contains(batchId)) {
-            throw new BusinessException("That batch is not on your timetable");
         }
         List<Batch> batches = new ArrayList<>();
         for (UUID id : allowed) {

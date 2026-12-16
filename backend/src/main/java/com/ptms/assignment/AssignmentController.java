@@ -114,13 +114,14 @@ public class AssignmentController {
     public ResponseEntity<ApiResponse<AssignmentDto.SubmissionResponse>> submitFile(
             @RequestParam UUID assignmentId,
             @RequestParam(required = false) String content,
-            @RequestParam(defaultValue = "false") boolean draft,
+            @RequestParam(required = false) String draft,
             @RequestParam(required = false) MultipartFile file,
             @RequestParam(required = false) MultipartFile audio,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         UUID userId = userDetails != null ? userDetails.getUserId() : null;
-        return ResponseEntity.ok(ApiResponse.success(assignmentService.submitFile(assignmentId, content, draft, file, audio, userId)));
+        boolean saveAsDraft = draft != null && ("true".equalsIgnoreCase(draft.trim()) || "1".equals(draft.trim()));
+        return ResponseEntity.ok(ApiResponse.success(assignmentService.submitFile(assignmentId, content, saveAsDraft, file, audio, userId)));
     }
 
     @PostMapping(value = "/{id}/prompt-audio", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
@@ -146,6 +147,29 @@ public class AssignmentController {
         return audio(download.path(), download.fileName());
     }
 
+    @PostMapping("/{id}/prompt-image")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
+    @Operation(summary = "Save an image on an assignment")
+    public ResponseEntity<ApiResponse<AssignmentDto.Response>> savePromptImage(
+            @PathVariable UUID id,
+            @RequestParam MultipartFile file,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(assignmentService.savePromptImage(id, file, teachingScope.allowedBatchIds(user))));
+    }
+
+    @GetMapping("/{id}/prompt-image")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
+    @Operation(summary = "Open the image on an assignment")
+    public ResponseEntity<Resource> promptImage(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        boolean student = user != null && user.getAuthorities().stream().anyMatch(authority -> "ROLE_STUDENT".equals(authority.getAuthority()));
+        AssignmentService.Download download = assignmentService.promptImage(id, user != null ? user.getUserId() : null, student, teachingScope.allowedBatchIds(user));
+        return image(download.path(), download.fileName());
+    }
+
     @GetMapping("/submissions/{id}/audio")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
     @Operation(summary = "Play a student's voice submission")
@@ -164,6 +188,22 @@ public class AssignmentController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + safe + "\"")
                 .contentType(MediaType.parseMediaType(assignmentServiceMedia(safe)))
                 .body(new FileSystemResource(path));
+    }
+
+    private ResponseEntity<Resource> image(java.nio.file.Path path, String fileName) {
+        String safe = fileName == null ? "question.png" : fileName.replace("\"", "");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + safe + "\"")
+                .contentType(MediaType.parseMediaType(imageMedia(safe)))
+                .body(new FileSystemResource(path));
+    }
+
+    private String imageMedia(String fileName) {
+        String name = fileName.toLowerCase();
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".gif")) return "image/gif";
+        if (name.endsWith(".webp")) return "image/webp";
+        return "image/jpeg";
     }
 
     private String assignmentServiceMedia(String fileName) {

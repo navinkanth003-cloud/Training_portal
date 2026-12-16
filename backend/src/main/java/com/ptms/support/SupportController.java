@@ -2,6 +2,7 @@ package com.ptms.support;
 
 import com.ptms.auth.CustomUserDetails;
 import com.ptms.common.ApiResponse;
+import com.ptms.common.TeachingScope;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +18,7 @@ import java.util.List;
 public class SupportController {
 
     private final SupportService supportService;
+    private final TeachingScope teachingScope;
 
     @PostMapping
     @PreAuthorize("isAuthenticated()")
@@ -37,8 +39,8 @@ public class SupportController {
 
     @GetMapping
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
-    public ResponseEntity<ApiResponse<List<SupportService.Ticket>>> all() {
-        return ResponseEntity.ok(ApiResponse.success(supportService.all()));
+    public ResponseEntity<ApiResponse<List<SupportService.Ticket>>> all(@AuthenticationPrincipal CustomUserDetails user) {
+        return ResponseEntity.ok(ApiResponse.success(supportService.all(teachingScope.requiredCollege(user))));
     }
 
     @PutMapping("/{id}/respond")
@@ -48,7 +50,7 @@ public class SupportController {
             @RequestBody ReplyRequest request,
             @AuthenticationPrincipal CustomUserDetails user
     ) {
-        return ResponseEntity.ok(ApiResponse.success(supportService.respond(id, user.getUserId(), request.response(), request.status())));
+        return ResponseEntity.ok(ApiResponse.success(supportService.respond(id, user.getUserId(), request.response(), request.status(), teachingScope.requiredCollege(user))));
     }
 
     public record CreateRequest(String category, String subject, String message) {}

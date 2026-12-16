@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { PageHeader } from '@/components/shared/page-header';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
@@ -102,7 +102,7 @@ export const BatchAllocationPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Batch allocation and transfers" description="Generate batches, place students, or move someone to another batch." />
+      <PageHeader title="Batch allocation and transfers" />
       <Banner error={error} notice={notice} />
       {!canEdit && <p className="text-sm text-muted-foreground">Your role can review batches. Creating and moving students is available to the admin.</p>}
 
@@ -110,7 +110,6 @@ export const BatchAllocationPage: React.FC = () => {
         <Card>
           <CardHeader>
             <CardTitle>Generate batches</CardTitle>
-            <CardDescription>Creates the next set of batches for a programme.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <Label>Programme</Label>
@@ -129,7 +128,6 @@ export const BatchAllocationPage: React.FC = () => {
         <Card>
           <CardHeader>
             <CardTitle>Transfer a student</CardTitle>
-            <CardDescription>The previous enrolment is closed and a new one is opened.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
             <Label>Student</Label>
@@ -150,7 +148,6 @@ export const BatchAllocationPage: React.FC = () => {
       <Card>
         <CardHeader>
           <CardTitle>Allocate selected students</CardTitle>
-          <CardDescription>Places the ticked students into the target batch chosen above.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="grid gap-2 sm:grid-cols-2">

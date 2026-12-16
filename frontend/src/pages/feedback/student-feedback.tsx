@@ -58,13 +58,13 @@ export const StudentFeedback: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Trainer feedback" description="Choose one of your classes and rate the trainer who handles it. That trainer sees the rating and comment on their login." />
+      <PageHeader title="Trainer feedback" />
       <Banner error={error} notice={notice} />
       {loading && <p className="text-sm text-muted-foreground">Loading sessions…</p>}
       <Card>
         <CardHeader><CardTitle>Send feedback</CardTitle></CardHeader>
         <CardContent className="grid gap-3 max-w-lg">
-          {sessions.length === 0 && !loading && <p className="text-sm text-muted-foreground">There is no class left to rate. A class appears here once it is on your timetable, and it leaves this list after you send feedback.</p>}
+          {sessions.length === 0 && !loading && <p className="text-sm text-muted-foreground">No class left to rate.</p>}
           {sessions.length > 0 && (
             <>
               <Label>Session</Label>

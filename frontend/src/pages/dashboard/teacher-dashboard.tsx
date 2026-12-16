@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/shared/page-header';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Banner } from '@/components/shared/banner';
@@ -107,7 +107,6 @@ export const TeacherDashboard: React.FC = () => {
             <Card className="lg:col-span-2">
               <CardHeader>
                 <CardTitle>Today and what comes next</CardTitle>
-                <CardDescription>Start the class, then mark attendance for that session.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 {todaySessions.length === 0 && laterSessions.length === 0 && (
@@ -126,15 +125,14 @@ export const TeacherDashboard: React.FC = () => {
               <Card>
                 <CardHeader>
                   <CardTitle>Waiting on you</CardTitle>
-                  <CardDescription>Scores, attendance follow-up, and notices for your batches.</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  <WorkList empty="No submission is waiting for a score.">
+                  <WorkList empty="No submission is waiting.">
                     {pending > 0 && (
-                      <WorkRow href="/assignments" title={`${pending} submission${pending === 1 ? '' : 's'} to score`} detail="Open assignments and record marks" tone="warning" />
+                      <WorkRow href="/assignments" title={`${pending} submission${pending === 1 ? '' : 's'} to score`} detail="" tone="warning" />
                     )}
                   </WorkList>
-                  <WorkList empty="No student in your batches is on the follow-up list.">
+                  <WorkList empty="No follow-up.">
                     {followUps.slice(0, 4).map((student) => (
                       <WorkRow
                         key={student.registerNumber}
@@ -158,10 +156,9 @@ export const TeacherDashboard: React.FC = () => {
           <Card>
             <CardHeader>
               <CardTitle>Your batches</CardTitle>
-              <CardDescription>Attendance and completed sessions for the batches on your timetable.</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              {batches.length === 0 && <p className="text-sm text-muted-foreground">Delivery figures appear after a batch is on your timetable.</p>}
+              {batches.length === 0 && <p className="text-sm text-muted-foreground">No batch is on your timetable.</p>}
               {batches.map((batch) => {
                 const ratio = batch.sessionsPlanned ? Math.min(100, (batch.sessionsCompleted / batch.sessionsPlanned) * 100) : 0;
                 return (
@@ -181,7 +178,6 @@ export const TeacherDashboard: React.FC = () => {
             <CardHeader className="flex flex-row items-center justify-between">
               <div>
                 <CardTitle>Recent feedback</CardTitle>
-                <CardDescription>Latest comments from sessions you can access.</CardDescription>
               </div>
               <Button asChild size="sm" variant="outline"><Link to="/feedback">Open feedback</Link></Button>
             </CardHeader>

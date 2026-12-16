@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Banner } from '@/components/shared/banner';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { apiGet, getErrorMessage, rowsOf, SpringPage } from '@/lib/api';
 import { useAuth } from '@/hooks/use-auth';
 
@@ -12,13 +13,6 @@ interface EventRow { points: number; reason: string; earnedAt?: string; }
 interface Mine { points: number; badges: Badge[]; recent: EventRow[]; }
 interface BoardRow { registerNumber: string; name: string; batchName: string; points: number; badges: number; }
 interface Batch { id: string; batchName: string; }
-
-const RULES = [
-  '10 points for an assignment submitted on time, 4 if it is late. A second submission does not add points.',
-  '2 points for Present and 1 point for Late. Each session counts once.',
-  '8 points for submitting an assessment, and 5 points for named session feedback. Anonymous feedback is not scored.',
-  'Badges: First step, On time, Steady attendance after three Present marks, Feedback given, Test taken, and Building momentum at 30 points.',
-];
 
 export const RecognitionPage: React.FC = () => {
   const { hasRole } = useAuth();
@@ -57,10 +51,7 @@ export const RecognitionPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Recognition"
-        description="Points come from attendance, submitted work, assessments, and named feedback. They are not a grade."
-      />
+      <PageHeader title="Recognition" />
       <Banner error={error} />
       {loading && <p className="text-sm text-muted-foreground">Loading recognition…</p>}
 
@@ -69,7 +60,7 @@ export const RecognitionPage: React.FC = () => {
           <Card>
             <CardHeader><CardTitle>{mine.points} points</CardTitle></CardHeader>
             <CardContent className="grid gap-3 md:grid-cols-2">
-              {mine.badges.length === 0 && <p className="text-sm text-muted-foreground">No badge yet. A submitted assignment, a present mark, a test, or named feedback will start one.</p>}
+              {mine.badges.length === 0 && <p className="text-sm text-muted-foreground">No badge yet.</p>}
               {mine.badges.map((badge) => (
                 <div key={badge.code} className="rounded border p-3">
                   <p className="font-medium">{badge.title}</p>
@@ -83,7 +74,10 @@ export const RecognitionPage: React.FC = () => {
             <CardContent className="space-y-2">
               {mine.recent.length === 0 && <p className="text-sm text-muted-foreground">Nothing has been recorded yet.</p>}
               {mine.recent.map((event) => (
-                <p key={`${event.earnedAt}-${event.reason}`} className="text-sm">+{event.points} • {event.reason}</p>
+                <div key={`${event.earnedAt}-${event.reason}`} className="rounded-md border p-3 text-sm">
+                  <p className="font-medium tabular-nums">+{event.points}</p>
+                  <p className="break-words text-muted-foreground">{event.reason}</p>
+                </div>
               ))}
             </CardContent>
           </Card>
@@ -108,22 +102,39 @@ export const RecognitionPage: React.FC = () => {
               </Select>
               </div>
             )}
-            {!loading && board.length === 0 && <p className="text-sm text-muted-foreground">No enrolled students on the batches you can see.</p>}
-            {board.map((row, index) => (
-              <p key={`${row.batchName}-${row.registerNumber}`} className="text-sm">
-                {index + 1}. {row.name} • {row.registerNumber} • {row.batchName} • {row.points} points • {row.badges} badges
-              </p>
-            ))}
+            {!loading && board.length === 0 && <p className="text-sm text-muted-foreground">No students.</p>}
+            {board.length > 0 && (
+              <div className="overflow-x-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Rank</TableHead>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Register</TableHead>
+                      <TableHead>Batch</TableHead>
+                      <TableHead>Points</TableHead>
+                      <TableHead>Badges</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {board.map((row, index) => (
+                      <TableRow key={`${row.batchName}-${row.registerNumber}`}>
+                        <TableCell>{index + 1}</TableCell>
+                        <TableCell className="max-w-[12rem] whitespace-normal break-words font-medium">{row.name}</TableCell>
+                        <TableCell className="whitespace-normal break-words">{row.registerNumber}</TableCell>
+                        <TableCell className="max-w-[12rem] whitespace-normal break-words">{row.batchName}</TableCell>
+                        <TableCell className="tabular-nums">{row.points}</TableCell>
+                        <TableCell className="tabular-nums">{row.badges}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            )}
           </CardContent>
         </Card>
       )}
 
-      <Card>
-        <CardHeader><CardTitle>How points are earned</CardTitle></CardHeader>
-        <CardContent className="space-y-2">
-          {RULES.map((rule) => <p key={rule} className="text-sm text-muted-foreground">{rule}</p>)}
-        </CardContent>
-      </Card>
     </div>
   );
 };

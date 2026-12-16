@@ -7,6 +7,7 @@ import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.UUID;
 
 public class TeacherDto {
@@ -21,8 +22,15 @@ public class TeacherDto {
             Integer experienceYears,
             String specialization,
             String status,
-            LocalDateTime createdAt
+            LocalDateTime createdAt,
+            List<CertificationView> certifications
     ) {}
+
+    public record CertificationInput(String title, String issuer, LocalDate issuedOn, String fileName, String fileBase64) {}
+
+    public record CertificationView(UUID id, String title, String issuer, LocalDate issuedOn, Boolean hasFile, String fileName) {}
+
+    public record CertificateFile(java.nio.file.Path path, String fileName) {}
 
     public record CreateRequest(
             @NotBlank(message = "Full name is required")
@@ -35,7 +43,8 @@ public class TeacherDto {
             String phone,
             String qualification,
             Integer experienceYears,
-            String specialization
+            String specialization,
+            List<CertificationInput> certifications
     ) {}
 
     public record UpdateRequest(

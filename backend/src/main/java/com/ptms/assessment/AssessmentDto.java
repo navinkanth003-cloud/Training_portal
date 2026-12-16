@@ -62,7 +62,8 @@ public class AssessmentDto {
             BigDecimal marks,
             Integer sortOrder,
             String explanation,
-            String scoring
+            String scoring,
+            Boolean hasImage
     ) {}
 
     public record CreateCriterionRequest(
@@ -125,7 +126,11 @@ public class AssessmentDto {
             String correctAnswer,
             BigDecimal marks,
             String explanation,
-            String scoring
+            String scoring,
+            String imageFileName,
+            String imageBase64,
+            String audioFileName,
+            String audioBase64
     ) {}
 
     public record AttemptAnswerSubmission(
@@ -173,7 +178,9 @@ public class AssessmentDto {
             BigDecimal marks,
             BigDecimal marksAwarded,
             String correctAnswer,
-            UUID questionId
+            UUID questionId,
+            Boolean hasImage,
+            Boolean hasAudio
     ) {}
 
     public record ResultAnswer(
@@ -239,7 +246,11 @@ public class AssessmentDto {
             BigDecimal marks,
             String savedAnswer,
             String fileName,
-            Boolean markedForReview
+            Boolean markedForReview,
+            Boolean hasImage,
+            String imageData,
+            Boolean hasAudio,
+            String audioData
     ) {}
 
     public record ExamPaper(

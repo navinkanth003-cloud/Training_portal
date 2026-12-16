@@ -123,6 +123,32 @@ export function RemoteAudio({ url }: { url: string }) {
   return <audio controls src={src} className="w-full" />;
 }
 
+export function RemoteImage({ url, alt }: { url: string; alt: string }) {
+  const [src, setSrc] = useState('');
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    let objectUrl = '';
+    setFailed(false);
+    setSrc('');
+    apiClient.get(url, { responseType: 'blob' }).then((response) => {
+      const header = response.headers['content-type'];
+      const type = typeof header === 'string' ? header : 'image/jpeg';
+      objectUrl = URL.createObjectURL(new Blob([response.data], { type }));
+      if (active) setSrc(objectUrl);
+    }).catch(() => {
+      if (active) setFailed(true);
+    });
+    return () => {
+      active = false;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [url]);
+  if (failed) return <p className="text-sm text-destructive">The question image could not be loaded.</p>;
+  if (!src) return <p className="text-sm text-muted-foreground">Loading image…</p>;
+  return <img src={src} alt={alt} className="max-h-80 w-full rounded-md border object-contain" />;
+}
+
 export function isAudioFile(name?: string): boolean {
   return Boolean(name && /\.(webm|ogg|mp3|wav|m4a)$/i.test(name));
 }

@@ -18,7 +18,7 @@ public class FileStorageService {
 
     private static final Set<String> ALLOWED = Set.of(
             "pdf", "doc", "docx", "ppt", "pptx", "xls", "xlsx", "csv", "png", "jpg", "jpeg", "txt",
-            "webm", "ogg", "mp3", "wav", "m4a"
+            "webm", "ogg", "mp3", "wav", "m4a", "gif", "webp"
     );
     private static final long MAX_BYTES = 16L * 1024 * 1024;
 
@@ -35,17 +35,41 @@ public class FileStorageService {
         if (file.getSize() > MAX_BYTES) {
             throw new BusinessException("File must be 16 MB or smaller");
         }
+        try {
+            return write(original, extension, folder, file.getSize(), file.getInputStream());
+        } catch (IOException ex) {
+            throw new BusinessException("The file could not be stored");
+        }
+    }
+
+    public Stored saveBytes(byte[] data, String originalName, String folder) {
+        if (data == null || data.length == 0) {
+            throw new BusinessException("Choose a file to upload");
+        }
+        String original = originalName == null || originalName.isBlank() ? "file" : Path.of(originalName).getFileName().toString();
+        int dot = original.lastIndexOf('.');
+        String extension = dot >= 0 ? original.substring(dot + 1).toLowerCase() : "";
+        if (!ALLOWED.contains(extension)) {
+            throw new BusinessException("Use a PDF, Word, PowerPoint, Excel, CSV, image, TXT, or audio file");
+        }
+        if (data.length > MAX_BYTES) {
+            throw new BusinessException("File must be 16 MB or smaller");
+        }
+        return write(original, extension, folder, data.length, new java.io.ByteArrayInputStream(data));
+    }
+
+    private Stored write(String original, String extension, String folder, long size, InputStream input) {
         String key = folder + "/" + UUID.randomUUID() + "." + extension;
         Path target = resolveInsideRoot(key);
         try {
             Files.createDirectories(target.getParent());
-            try (InputStream input = file.getInputStream()) {
-                Files.copy(input, target, StandardCopyOption.REPLACE_EXISTING);
+            try (InputStream in = input) {
+                Files.copy(in, target, StandardCopyOption.REPLACE_EXISTING);
             }
         } catch (IOException ex) {
             throw new BusinessException("The file could not be stored");
         }
-        return new Stored(original, key, extension, file.getSize());
+        return new Stored(original, key, extension, size);
     }
 
     public String mediaType(String fileName) {
@@ -55,6 +79,13 @@ public class FileStorageService {
         if (name.endsWith(".wav")) return "audio/wav";
         if (name.endsWith(".m4a")) return "audio/mp4";
         if (name.endsWith(".webm")) return "audio/webm";
+        if (name.endsWith(".png")) return "image/png";
+        if (name.endsWith(".jpg") || name.endsWith(".jpeg")) return "image/jpeg";
+        if (name.endsWith(".gif")) return "image/gif";
+        if (name.endsWith(".webp")) return "image/webp";
+        if (name.endsWith(".pdf")) return "application/pdf";
+        if (name.endsWith(".docx")) return "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+        if (name.endsWith(".doc")) return "application/msword";
         return "application/octet-stream";
     }
 

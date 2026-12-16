@@ -27,7 +27,10 @@ public class AssignmentDto {
             String createdByName,
             Boolean hasPromptAudio,
             String responseType,
-            String audienceLabel
+            String audienceLabel,
+            int pendingGradeCount,
+            int evaluatedCount,
+            Boolean hasPromptImage
     ) {}
 
     public record CreateRequest(
@@ -42,7 +45,11 @@ public class AssignmentDto {
             LocalDateTime dueAt,
             Boolean allowResubmission,
             String responseType,
-            List<UUID> studentIds
+            List<UUID> studentIds,
+            String imageFileName,
+            String imageBase64,
+            String audioFileName,
+            String audioBase64
     ) {}
 
     public record UpdateRequest(
@@ -50,7 +57,11 @@ public class AssignmentDto {
             String description,
             String instructions,
             LocalDateTime dueAt,
-            String responseType
+            String responseType,
+            String imageFileName,
+            String imageBase64,
+            String audioFileName,
+            String audioBase64
     ) {}
 
     public record SubmitRequest(

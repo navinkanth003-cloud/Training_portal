@@ -97,7 +97,7 @@ const studentMenu: NavGroup[] = [
   { label: 'Communication', items: [{ title: 'Support', href: '/support', icon: LifeBuoy }] },
 ];
 
-const vendorMenu: NavGroup[] = [
+const adminMenu: NavGroup[] = [
   { label: 'Workspace', items: [overview('Overview')] },
   {
     label: 'Programme',
@@ -152,7 +152,12 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
     ? trainerMenu
     : hasRole('STUDENT')
       ? studentMenu
-      : vendorMenu;
+      : adminMenu;
+  const workspace = hasRole('TEACHER')
+    ? 'Teaching workspace'
+    : hasRole('STUDENT')
+      ? 'My learning'
+      : 'Admin workspace';
 
   return (
     <aside
@@ -171,6 +176,7 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onClose }) => {
         </div>
       </div>
       <div className="h-0.5 bg-brown/70" />
+      <p className="px-6 pt-3 text-xs font-semibold text-brown">{workspace}</p>
 
       <div className="flex min-h-0 flex-1 flex-col p-4">
         <nav className="min-h-0 flex-1 space-y-5 overflow-y-auto pr-1">

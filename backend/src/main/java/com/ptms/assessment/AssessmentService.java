@@ -1,6 +1,8 @@
 package com.ptms.assessment;
 
+import com.ptms.batch.Batch;
 import com.ptms.batch.BatchEnrolmentRepository;
+import com.ptms.batch.BatchRepository;
 import com.ptms.common.FileStorageService;
 import com.ptms.common.exception.BusinessException;
 import com.ptms.common.exception.ResourceNotFoundException;
@@ -9,6 +11,7 @@ import com.ptms.recognition.RecognitionService;
 import com.ptms.programme.ProgrammeRepository;
 import com.ptms.student.Student;
 import com.ptms.student.StudentRepository;
+import com.ptms.timetable.SessionTeacherAssignmentRepository;
 import com.ptms.timetable.TrainingSession;
 import com.ptms.timetable.TrainingSessionRepository;
 import com.ptms.teacher.TeacherRepository;
@@ -26,6 +29,9 @@ import org.springframework.web.multipart.MultipartFile;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -46,21 +52,29 @@ public class AssessmentService {
     private final ProgrammeRepository programmeRepository;
     private final StudentRepository studentRepository;
     private final BatchEnrolmentRepository enrolmentRepository;
+    private final BatchRepository batchRepository;
     private final TrainingSessionRepository sessionRepository;
+    private final SessionTeacherAssignmentRepository sessionAssignmentRepository;
     private final UserRepository userRepository;
     private final RecognitionService recognitionService;
     private final FileStorageService fileStorageService;
     private final AssessmentAudienceRepository audienceRepository;
     private final TeacherRepository teacherRepository;
 
-    @Transactional(readOnly = true)
+    @Transactional
     public Page<AssessmentDto.TemplateResponse> getTemplates(Pageable pageable, UUID userId, boolean studentCaller, Set<UUID> allowed) {
+        templateRepository.findAll().stream()
+                .filter(template -> "PUBLISHED".equals(template.getStatus()))
+                .filter(template -> template.getTargetStudent() == null)
+                .filter(template -> selectedStudents(template).isEmpty())
+                .forEach(this::fillOpenAudience);
         UUID ownStudentId = null;
         if (studentCaller && userId != null) {
             ownStudentId = studentRepository.findByUserId(userId).map(Student::getId).orElse(null);
         }
         final UUID mine = ownStudentId;
         List<AssessmentTemplate> visible = templateRepository.findAll().stream()
+                .sorted(Comparator.comparing(AssessmentTemplate::getCreatedAt, Comparator.nullsLast(Comparator.reverseOrder())))
                 .filter(template -> visibleTo(template, studentCaller, mine, allowed))
                 .toList();
         int start = (int) pageable.getOffset();
@@ -143,6 +157,11 @@ public class AssessmentService {
                 .build();
 
         AssessmentTemplate saved = templateRepository.save(template);
+        if (requestedStudents.isEmpty()) {
+            if (fillOpenAudience(saved) == 0) {
+                throw new BusinessException("No students are on your timetable yet");
+            }
+        }
         for (UUID studentId : requestedStudents) {
             Student student = studentRepository.findById(studentId)
                     .orElseThrow(() -> new ResourceNotFoundException("Student not found with id: " + studentId));
@@ -159,18 +178,19 @@ public class AssessmentService {
                 .toList();
         if (drafts.isEmpty()) {
             drafts = List.of(new AssessmentDto.QuestionDraft(
-                    request.questionText(), request.questionType(), request.options(), request.correctAnswer(), null, null, null));
+                    request.questionText(), request.questionType(), request.options(), request.correctAnswer(), null, null, null, null, null, null, null));
         }
         BigDecimal max = saved.getMaxMarks() != null ? saved.getMaxMarks() : BigDecimal.valueOf(20);
-        BigDecimal share = max.divide(BigDecimal.valueOf(Math.max(drafts.size(), 1)), 2, java.math.RoundingMode.HALF_UP);
+        List<BigDecimal> questionMarks = questionMarksWithinTotal(drafts, max);
         int order = 1;
+        int draftIndex = 0;
         for (AssessmentDto.QuestionDraft draft : drafts) {
             String questionType = draft.questionType() == null ? "PARAGRAPH" : draft.questionType().trim().toUpperCase();
-            if (!List.of("PARAGRAPH", "SHORT_ANSWER", "FILE", "MCQ", "MULTI", "TRUE_FALSE", "SPEAK").contains(questionType)) {
+            if (!allowedQuestionType(questionType)) {
                 questionType = "PARAGRAPH";
             }
             String prompt = draft.questionText() == null || draft.questionText().isBlank()
-                    ? ("FILE".equals(questionType) ? "Upload your file." : "SPEAK".equals(questionType) ? "Record your answer." : "Write your response.")
+                    ? ("FILE".equals(questionType) ? "Upload your file." : "SPEAK".equals(questionType) ? "Record your answer." : "IMAGE".equals(questionType) ? "Look at the image." : "LISTEN".equals(questionType) ? "Listen to the clip, then write your answer." : "Write your response.")
                     : draft.questionText().trim();
             boolean choice = "MCQ".equals(questionType) || "MULTI".equals(questionType);
             String options = choice ? jsonOptions(draft.options()) : null;
@@ -180,21 +200,86 @@ public class AssessmentService {
             if ("MULTI".equals(questionType) && (options == null || draft.correctAnswer() == null || draft.correctAnswer().isBlank())) {
                 throw new BusinessException("Each multiple-select question needs options and at least one correct option");
             }
+            if ("LISTEN".equals(questionType) && (draft.audioBase64() == null || draft.audioBase64().isBlank())) {
+                throw new BusinessException("Each listening question needs an audio clip");
+            }
             String scoring = "PARTIAL".equalsIgnoreCase(draft.scoring()) ? "PARTIAL" : "ALL_OR_NOTHING";
             AssessmentQuestion question = questionRepository.save(AssessmentQuestion.builder()
                     .template(saved)
                     .questionText(prompt)
                     .questionType(questionType)
                     .options(options)
-                    .correctAnswer(choice || "TRUE_FALSE".equals(questionType) ? draft.correctAnswer() : null)
-                    .marks(draft.marks() != null ? draft.marks() : share)
+                    .correctAnswer(draft.correctAnswer() == null || draft.correctAnswer().isBlank() ? null : draft.correctAnswer().trim())
+                    .marks(questionMarks.get(draftIndex++))
                     .explanation(draft.explanation())
                     .scoring(scoring)
                     .sortOrder(order++)
                     .build());
+            if (draft.imageBase64() != null && !draft.imageBase64().isBlank()) {
+                FileStorageService.Stored stored = fileStorageService.saveBytes(
+                        decodeImage(draft.imageBase64()),
+                        imageName(draft.imageFileName()),
+                        "question-images");
+                question.setImageName(stored.fileName());
+                question.setImageKey(stored.storageKey());
+                questionRepository.save(question);
+            }
+            if (draft.audioBase64() != null && !draft.audioBase64().isBlank()) {
+                FileStorageService.Stored stored = fileStorageService.saveBytes(
+                        decodeImage(draft.audioBase64()),
+                        audioName(draft.audioFileName()),
+                        "question-audio");
+                question.setAudioName(stored.fileName());
+                question.setAudioKey(stored.storageKey());
+                questionRepository.save(question);
+            }
             saved.getQuestions().add(question);
         }
         return mapTemplateToResponse(saved);
+    }
+
+    private List<BigDecimal> questionMarksWithinTotal(List<AssessmentDto.QuestionDraft> drafts, BigDecimal max) {
+        BigDecimal explicit = BigDecimal.ZERO;
+        int blanks = 0;
+        for (AssessmentDto.QuestionDraft draft : drafts) {
+            if (draft.marks() == null) {
+                blanks++;
+                continue;
+            }
+            if (draft.marks().compareTo(BigDecimal.ZERO) < 0) {
+                throw new BusinessException("A question mark cannot be below 0");
+            }
+            if (draft.marks().compareTo(max) > 0) {
+                throw new BusinessException("A question cannot be worth more than the total of " + plain(max));
+            }
+            explicit = explicit.add(draft.marks());
+        }
+        if (explicit.compareTo(max) > 0) {
+            throw new BusinessException("Question marks add up to more than the total of " + plain(max));
+        }
+        BigDecimal remainder = max.subtract(explicit);
+        if (blanks > 0 && remainder.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new BusinessException("The question marks already use the whole total of " + plain(max) + ". Lower a question before leaving another one blank.");
+        }
+        List<BigDecimal> marks = new ArrayList<>();
+        BigDecimal share = blanks == 0 ? BigDecimal.ZERO : remainder.divide(BigDecimal.valueOf(blanks), 2, java.math.RoundingMode.DOWN);
+        BigDecimal givenToBlanks = BigDecimal.ZERO;
+        int blankSeen = 0;
+        for (AssessmentDto.QuestionDraft draft : drafts) {
+            if (draft.marks() != null) {
+                marks.add(draft.marks());
+                continue;
+            }
+            blankSeen++;
+            BigDecimal next = blankSeen == blanks ? remainder.subtract(givenToBlanks) : share;
+            givenToBlanks = givenToBlanks.add(next);
+            marks.add(next);
+        }
+        return marks;
+    }
+
+    private String plain(BigDecimal value) {
+        return value.stripTrailingZeros().toPlainString();
     }
 
     @Transactional
@@ -415,18 +500,29 @@ public class AssessmentService {
         if (choice && options == null) {
             throw new BusinessException("A choice question needs at least two options");
         }
+        BigDecimal max = template.getMaxMarks() != null ? template.getMaxMarks() : BigDecimal.valueOf(20);
+        BigDecimal marks = request.marks() != null ? request.marks() : BigDecimal.ONE;
+        if (marks.compareTo(BigDecimal.ZERO) < 0 || marks.compareTo(max) > 0) {
+            throw new BusinessException("A question cannot be worth more than the total of " + plain(max));
+        }
+        BigDecimal existing = questionRepository.findByTemplateId(templateId).stream()
+                .map(item -> item.getMarks() != null ? item.getMarks() : BigDecimal.ZERO)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (existing.add(marks).compareTo(max) > 0) {
+            throw new BusinessException("Question marks add up to more than the total of " + plain(max));
+        }
         AssessmentQuestion saved = questionRepository.save(AssessmentQuestion.builder()
                 .template(template)
                 .questionText(request.questionText().trim())
                 .questionType(questionType)
                 .options(options)
                 .correctAnswer(request.correctAnswer())
-                .marks(request.marks() != null ? request.marks() : BigDecimal.ONE)
+                .marks(marks)
                 .explanation(request.explanation())
                 .scoring("PARTIAL".equalsIgnoreCase(request.scoring()) ? "PARTIAL" : "ALL_OR_NOTHING")
                 .sortOrder(questionRepository.findByTemplateId(templateId).size() + 1)
                 .build());
-        return new AssessmentDto.QuestionResponse(saved.getId(), saved.getQuestionText(), saved.getQuestionType(), saved.getOptions(), saved.getMarks(), saved.getSortOrder(), saved.getExplanation(), saved.getScoring());
+        return new AssessmentDto.QuestionResponse(saved.getId(), saved.getQuestionText(), saved.getQuestionType(), saved.getOptions(), saved.getMarks(), saved.getSortOrder(), saved.getExplanation(), saved.getScoring(), saved.getImageKey() != null && !saved.getImageKey().isBlank());
     }
 
     @Transactional(readOnly = true)
@@ -537,7 +633,9 @@ public class AssessmentService {
                             question.getMarks(),
                             answer == null ? null : answer.getMarksAwarded(),
                             question.getCorrectAnswer(),
-                            question.getId()
+                            question.getId(),
+                            question.getImageKey() != null && !question.getImageKey().isBlank(),
+                            question.getAudioKey() != null && !question.getAudioKey().isBlank()
                     );
                 })
                 .toList();
@@ -603,7 +701,7 @@ public class AssessmentService {
                 : List.of();
 
         List<AssessmentDto.QuestionResponse> questions = t.getQuestions() != null
-                ? t.getQuestions().stream().map(q -> new AssessmentDto.QuestionResponse(q.getId(), q.getQuestionText(), q.getQuestionType(), q.getOptions(), q.getMarks(), q.getSortOrder(), q.getExplanation(), q.getScoring())).collect(Collectors.toList())
+                ? t.getQuestions().stream().map(q -> new AssessmentDto.QuestionResponse(q.getId(), q.getQuestionText(), q.getQuestionType(), q.getOptions(), q.getMarks(), q.getSortOrder(), q.getExplanation(), q.getScoring(), q.getImageKey() != null && !q.getImageKey().isBlank())).collect(Collectors.toList())
                 : List.of();
 
         int waiting = 0;
@@ -711,8 +809,41 @@ public class AssessmentService {
             return "Only " + template.getTargetStudent().getUser().getFullName();
         }
         if (names.isEmpty()) return "Every student in the scheduled batches";
+        if (names.size() == openRoster(template).size()) return "Every student in the scheduled batches";
         if (names.size() == 1) return "Only " + names.get(0);
         return "Group of " + names.size();
+    }
+
+    private int fillOpenAudience(AssessmentTemplate template) {
+        int added = 0;
+        for (Student student : openRoster(template)) {
+            audienceRepository.save(AssessmentAudience.builder().template(template).student(student).build());
+            added++;
+        }
+        return added;
+    }
+
+    private List<Student> openRoster(AssessmentTemplate template) {
+        LinkedHashMap<UUID, Student> students = new LinkedHashMap<>();
+        User creator = template.getCreatedByUser();
+        if (creator != null) {
+            var trainer = teacherRepository.findByUserId(creator.getId());
+            if (trainer.isPresent()) {
+                sessionAssignmentRepository.findByTeacherId(trainer.get().getId()).forEach(row -> {
+                    if (row.getSession() == null || row.getSession().getBatch() == null) return;
+                    enrolmentRepository.findActiveWithStudentByBatchId(row.getSession().getBatch().getId())
+                            .forEach(enrolment -> students.putIfAbsent(enrolment.getStudent().getId(), enrolment.getStudent()));
+                });
+                return List.copyOf(students.values());
+            }
+        }
+        Programme programme = template.getProgramme();
+        List<Batch> batches = programme != null ? batchRepository.findByProgrammeId(programme.getId()) : batchRepository.findAll();
+        for (Batch batch : batches) {
+            enrolmentRepository.findActiveWithStudentByBatchId(batch.getId())
+                    .forEach(enrolment -> students.putIfAbsent(enrolment.getStudent().getId(), enrolment.getStudent()));
+        }
+        return List.copyOf(students.values());
     }
 
     public void assertStudentMayTake(AssessmentTemplate template, Student student) {
@@ -729,19 +860,92 @@ public class AssessmentService {
     }
 
     private boolean openAssessmentVisible(AssessmentTemplate template, UUID studentId) {
-        var enrolment = enrolmentRepository.findByStudentIdAndStatus(studentId, "ACTIVE");
-        if (enrolment.isEmpty()) return false;
-        var batch = enrolment.get().getBatch();
-        if (template.getProgramme() != null && batch.getProgramme() != null
-                && !template.getProgramme().getId().equals(batch.getProgramme().getId())) {
-            return false;
+        return openRoster(template).stream().anyMatch(student -> student.getId().equals(studentId));
+    }
+
+    private byte[] decodeImage(String raw) {
+        String data = raw.trim();
+        int comma = data.indexOf(',');
+        if (data.startsWith("data:") && comma >= 0) data = data.substring(comma + 1);
+        try {
+            return java.util.Base64.getDecoder().decode(data);
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException("The image could not be read");
         }
-        User creator = template.getCreatedByUser();
-        if (creator == null) return true;
-        var trainer = teacherRepository.findByUserId(creator.getId());
-        if (trainer.isEmpty()) return true;
-        return sessionRepository.findByTeacherId(trainer.get().getId()).stream()
-                .anyMatch(session -> session.getBatch() != null && session.getBatch().getId().equals(batch.getId()));
+    }
+
+    private String audioName(String name) {
+        String file = name == null ? "" : name.toLowerCase();
+        if (file.endsWith(".mp3") || file.endsWith(".wav") || file.endsWith(".m4a") || file.endsWith(".ogg") || file.endsWith(".webm")) {
+            return name;
+        }
+        throw new BusinessException("Use an MP3, WAV, M4A, OGG, or WEBM audio file");
+    }
+
+    private String imageName(String name) {
+        String file = name == null ? "" : name.toLowerCase();
+        if (file.endsWith(".png") || file.endsWith(".jpg") || file.endsWith(".jpeg") || file.endsWith(".gif") || file.endsWith(".webp")) {
+            return name;
+        }
+        throw new BusinessException("Use a PNG, JPG, GIF, or WEBP image");
+    }
+
+    private boolean allowedQuestionType(String questionType) {
+        return List.of("PARAGRAPH", "SHORT_ANSWER", "FILE", "MCQ", "MULTI", "TRUE_FALSE", "SPEAK", "IMAGE", "LISTEN").contains(questionType);
+    }
+
+    @Transactional
+    public void saveQuestionImage(UUID questionId, MultipartFile file, Set<UUID> allowed) {
+        AssessmentQuestion question = questionRepository.findById(questionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Question not found"));
+        if (!visibleTo(question.getTemplate(), false, null, allowed)) {
+            throw new BusinessException("That assessment is outside your access");
+        }
+        if (file == null || file.isEmpty()) {
+            throw new BusinessException("Choose an image file");
+        }
+        String incoming = file.getOriginalFilename() == null ? "" : file.getOriginalFilename().toLowerCase();
+        if (!(incoming.endsWith(".png") || incoming.endsWith(".jpg") || incoming.endsWith(".jpeg") || incoming.endsWith(".gif") || incoming.endsWith(".webp"))) {
+            throw new BusinessException("Use a PNG, JPG, GIF, or WEBP image");
+        }
+        FileStorageService.Stored stored = fileStorageService.save(file, "question-images");
+        question.setImageName(stored.fileName());
+        question.setImageKey(stored.storageKey());
+        questionRepository.save(question);
+    }
+
+    @Transactional(readOnly = true)
+    public Download questionImage(UUID questionId, UUID userId, boolean studentCaller, Set<UUID> allowed) {
+        AssessmentQuestion question = questionRepository.findById(questionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Question not found"));
+        UUID ownStudentId = studentCaller && userId != null
+                ? studentRepository.findByUserId(userId).map(Student::getId).orElse(null)
+                : null;
+        if (!visibleTo(question.getTemplate(), studentCaller, ownStudentId, allowed)) {
+            throw new BusinessException("That assessment is outside your access");
+        }
+        if (question.getImageKey() == null || question.getImageKey().isBlank()) {
+            throw new ResourceNotFoundException("This question has no image");
+        }
+        String name = question.getImageName() == null ? "question.png" : question.getImageName();
+        return new Download(fileStorageService.resolve(question.getImageKey()), name);
+    }
+
+    @Transactional(readOnly = true)
+    public Download questionAudio(UUID questionId, UUID userId, boolean studentCaller, Set<UUID> allowed) {
+        AssessmentQuestion question = questionRepository.findById(questionId)
+                .orElseThrow(() -> new ResourceNotFoundException("Question not found"));
+        UUID ownStudentId = studentCaller && userId != null
+                ? studentRepository.findByUserId(userId).map(Student::getId).orElse(null)
+                : null;
+        if (!visibleTo(question.getTemplate(), studentCaller, ownStudentId, allowed)) {
+            throw new BusinessException("That assessment is outside your access");
+        }
+        if (question.getAudioKey() == null || question.getAudioKey().isBlank()) {
+            throw new ResourceNotFoundException("This question has no audio");
+        }
+        String name = question.getAudioName() == null ? "question.mp3" : question.getAudioName();
+        return new Download(fileStorageService.resolve(question.getAudioKey()), name);
     }
 
     @Transactional

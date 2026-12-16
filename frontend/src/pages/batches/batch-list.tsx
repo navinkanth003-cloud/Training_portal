@@ -71,15 +71,12 @@ export const BatchListPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title={hasRole('TEACHER') ? 'My batches' : 'Batches'}
-        description={hasRole('TEACHER') ? 'Batches on your timetable.' : 'Each batch holds up to 40 learners for the 30-hour programme.'}
-      >
+      <PageHeader title={hasRole('TEACHER') ? 'My batches' : 'Batches'}>
         <Link to="/batches/allocate"><Button size="sm" variant="outline"><UserCheck className="mr-2 h-4 w-4" /> Allocate & transfer</Button></Link>
         {canEdit && <Button size="sm" onClick={() => setOpen(true)}><Plus className="mr-2 h-4 w-4" /> Create batch</Button>}
       </PageHeader>
       <Banner error={error} notice={notice} />
-      {batches.length === 0 && <p className="text-sm text-muted-foreground">No batches yet. Create one, or generate a set from Allocate.</p>}
+      {batches.length === 0 && <p className="text-sm text-muted-foreground">No batches yet.</p>}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {batches.map((batch) => (
           <Card key={batch.id}>

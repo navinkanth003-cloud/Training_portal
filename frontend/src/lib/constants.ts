@@ -24,7 +24,7 @@ export const ROLES = {
 export type UserRoleType = (typeof ROLES)[keyof typeof ROLES];
 
 export function roleLabel(role?: string | null): string {
-  if (role === ROLES.VENDOR_ADMIN || role === ROLES.COLLEGE_ADMIN) return 'Admin';
+  if (role === ROLES.VENDOR_ADMIN || role === ROLES.COLLEGE_ADMIN) return 'General Admin';
   if (role === ROLES.TEACHER) return 'Trainer';
   if (role === ROLES.STUDENT) return 'Student';
   return role?.replace(/_/g, ' ') || 'User';

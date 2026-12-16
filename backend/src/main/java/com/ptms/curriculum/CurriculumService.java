@@ -32,8 +32,7 @@ public class CurriculumService {
 
     @Transactional(readOnly = true)
     public List<CurriculumDto.ModuleResponse> getModulesByProgramme(UUID programmeId) {
-        return versionRepository.findByProgrammeIdAndStatus(programmeId, "PUBLISHED")
-                .or(() -> versionRepository.findByProgrammeId(programmeId).stream().findFirst())
+        return versionRepository.currentForProgramme(programmeId)
                 .map(version -> moduleRepository.findByCurriculumVersionIdOrderByDayNumberAsc(version.getId()).stream()
                         .map(this::mapModuleToResponse)
                         .collect(Collectors.toList()))
@@ -44,8 +43,7 @@ public class CurriculumService {
     public CurriculumDto.VersionResponse ensureDraft(UUID programmeId) {
         Programme programme = programmeRepository.findById(programmeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Programme not found with id: " + programmeId));
-        CurriculumVersion version = versionRepository.findByProgrammeIdAndStatus(programmeId, "PUBLISHED")
-                .or(() -> versionRepository.findByProgrammeId(programmeId).stream().findFirst())
+        CurriculumVersion version = versionRepository.currentForProgramme(programmeId)
                 .orElseGet(() -> versionRepository.save(CurriculumVersion.builder()
                         .programme(programme)
                         .versionNumber(1)
@@ -108,6 +106,10 @@ public class CurriculumService {
         CurriculumVersion version = versionRepository.findById(versionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Curriculum version not found with id: " + versionId));
 
+        versionRepository.findByProgrammeIdAndStatusOrderByVersionNumberDesc(version.getProgramme().getId(), "PUBLISHED")
+                .stream()
+                .filter(existing -> !existing.getId().equals(version.getId()))
+                .forEach(existing -> existing.setStatus("ARCHIVED"));
         version.setStatus("PUBLISHED");
         version.setPublishedAt(LocalDateTime.now());
         CurriculumVersion saved = versionRepository.save(version);

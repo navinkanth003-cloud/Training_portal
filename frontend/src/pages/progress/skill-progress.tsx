@@ -39,7 +39,7 @@ export const SkillProgressPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="My progress" description="Assignment marks appear after a trainer saves them. A multiple-choice score appears here when the reveal time your trainer chose has passed. Spoken and written assessments appear after the trainer saves the grade." />
+      <PageHeader title="My progress" />
       <Banner error={error} />
       <Card>
         <CardHeader><CardTitle className="text-base">Graded assignments</CardTitle></CardHeader>

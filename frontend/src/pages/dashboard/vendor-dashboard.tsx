@@ -17,7 +17,6 @@ interface ProgressReport { programmeName: string; plannedSessions: number; compl
 interface FollowUp { registerNumber: string; fullName: string; batchName: string; reasons: string[]; attendancePercentage: number; }
 interface Ticket { id: string; subject: string; status: string; requester: string; }
 interface AuditEntry { id: string; actor: string; action: string; detail?: string; createdAt?: string; }
-interface Settings { attendanceThreshold: number; completionAttendance: number; completionSessionPercent: number; }
 
 export const VendorDashboard: React.FC = () => {
   const today = localIsoDate();
@@ -34,7 +33,6 @@ export const VendorDashboard: React.FC = () => {
   const [corrections, setCorrections] = useState(0);
   const [tickets, setTickets] = useState<Ticket[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
-  const [settings, setSettings] = useState<Settings | null>(null);
 
   useEffect(() => {
     const load = async () => {
@@ -43,7 +41,7 @@ export const VendorDashboard: React.FC = () => {
         const programmePage = await apiGet<SpringPage<Programme>>('/programmes', { page: 0, size: 8 });
         const programmeRows = rowsOf(programmePage);
         setProgrammes(programmeRows);
-        const [collegePage, studentPage, attendance, assignments, follow, timetable, pending, support, entries, current, ...progressResults] = await Promise.allSettled([
+        const [collegePage, studentPage, attendance, assignments, follow, timetable, pending, support, entries, ...progressResults] = await Promise.allSettled([
           apiGet<SpringPage<unknown>>('/colleges', { page: 0, size: 1 }),
           apiGet<SpringPage<unknown>>('/students', { page: 0, size: 1 }),
           apiGet<{ overallAttendanceRate?: number }>('/reports/attendance'),
@@ -53,7 +51,6 @@ export const VendorDashboard: React.FC = () => {
           apiGet<unknown[]>('/attendance/corrections/pending'),
           apiGet<Ticket[]>('/support'),
           apiGet<AuditEntry[]>('/audit'),
-          apiGet<Settings>('/settings'),
           ...programmeRows.slice(0, 4).map((programme) => apiGet<ProgressReport>(`/reports/programmes/${programme.id}/progress`)),
         ]);
         setColleges(totalOf(settled(collegePage, null)));
@@ -66,7 +63,6 @@ export const VendorDashboard: React.FC = () => {
         setCorrections(settled(pending, []).length);
         setTickets(settled(support, []).filter((ticket) => ticket.status === 'OPEN').slice(0, 3));
         setAudit(settled(entries, []).slice(0, 4));
-        setSettings(settled(current, null));
         setProgress(progressResults.map((result) => settled(result as PromiseSettledResult<ProgressReport>, null)).filter((row): row is ProgressReport => Boolean(row)));
         setError(attendance.status === 'rejected' ? getErrorMessage(attendance.reason) : '');
       } catch (err) {
@@ -87,7 +83,7 @@ export const VendorDashboard: React.FC = () => {
         title={lead?.name || 'Programme health'}
         description={lead
           ? `${lead.collegeName || 'Programme'} · ${lead.totalHours || 30} hours${lead.startDate ? ` · ${formatDay(lead.startDate)}` : ''}${lead.endDate ? ` to ${formatDay(lead.endDate)}` : ''}`
-          : 'What needs intervention across the training programme.'}
+          : undefined}
       >
         {lead && <StatusBadge status={lead.status} />}
         <Button asChild size="sm"><Link to="/timetable">Schedule a session</Link></Button>
@@ -100,13 +96,9 @@ export const VendorDashboard: React.FC = () => {
           <Card>
             <CardHeader>
               <CardTitle>Attention required</CardTitle>
-              <CardDescription>
-                Follow-up, unscored work, timetable clashes, and open requests.
-                {settings ? ` Certificates use ${Number(settings.completionAttendance)}% attendance and ${Number(settings.completionSessionPercent)}% of sessions.` : ''}
-              </CardDescription>
             </CardHeader>
             <CardContent>
-              <WorkList empty="Nothing needs intervention right now.">
+              <WorkList empty="Nothing needs a decision.">
                 {followUps.slice(0, 4).map((student) => (
                   <WorkRow
                     key={student.registerNumber}
@@ -116,13 +108,13 @@ export const VendorDashboard: React.FC = () => {
                     tone="warning"
                   />
                 ))}
-                {waiting > 0 && <WorkRow href="/assignments" title={`${waiting} submission${waiting === 1 ? '' : 's'} still unscored`} detail="Trainers have not recorded marks" tone="warning" />}
-                {corrections > 0 && <WorkRow href="/attendance" title={`${corrections} attendance correction${corrections === 1 ? '' : 's'} to decide`} detail="Approve or reject from Attendance" tone="warning" />}
+                {waiting > 0 && <WorkRow href="/assignments" title={`${waiting} submission${waiting === 1 ? '' : 's'} still unscored`} detail="" tone="warning" />}
+                {corrections > 0 && <WorkRow href="/attendance" title={`${corrections} attendance correction${corrections === 1 ? '' : 's'} to decide`} detail="" tone="warning" />}
                 {clashes.map((clash) => (
                   <WorkRow key={`${clash.room}-${clash.date}-${clash.batches}`} href="/timetable" title={`${clash.room} overlaps on ${formatDay(clash.date)}`} detail={clash.batches} tone="danger" />
                 ))}
                 {tickets.map((ticket) => (
-                  <WorkRow key={ticket.id} href="/support" title={ticket.subject} detail={`${ticket.requester} · open support`} />
+                  <WorkRow key={ticket.id} href="/support" title={ticket.subject} detail={ticket.requester} />
                 ))}
               </WorkList>
             </CardContent>
@@ -152,7 +144,6 @@ export const VendorDashboard: React.FC = () => {
             <Card>
               <CardHeader>
                 <CardTitle>Recent activity</CardTitle>
-                <CardDescription>Latest audited actions.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-3">
                 {audit.length === 0 && <p className="text-sm text-muted-foreground">No audited actions yet.</p>}

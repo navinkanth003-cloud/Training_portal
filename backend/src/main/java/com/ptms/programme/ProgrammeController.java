@@ -1,6 +1,9 @@
 package com.ptms.programme;
 
+import com.ptms.auth.CustomUserDetails;
 import com.ptms.common.ApiResponse;
+import com.ptms.common.TeachingScope;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -21,35 +24,52 @@ import java.util.UUID;
 public class ProgrammeController {
 
     private final ProgrammeService programmeService;
+    private final TeachingScope teachingScope;
 
     @GetMapping
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
     @Operation(summary = "Get programmes with optional college filter")
     public ResponseEntity<ApiResponse<Page<ProgrammeDto.Response>>> getProgrammes(
             @RequestParam(required = false) UUID collegeId,
-            Pageable pageable
+            Pageable pageable,
+            @AuthenticationPrincipal CustomUserDetails user
     ) {
-        return ResponseEntity.ok(ApiResponse.success(programmeService.getProgrammes(collegeId, pageable)));
+        UUID limit = teachingScope.requiredCollege(user);
+        return ResponseEntity.ok(ApiResponse.success(programmeService.getProgrammes(limit != null ? limit : collegeId, pageable)));
     }
 
     @GetMapping("/{id}")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
     @Operation(summary = "Get programme by ID")
-    public ResponseEntity<ApiResponse<ProgrammeDto.Response>> getProgrammeById(@PathVariable UUID id) {
-        return ResponseEntity.ok(ApiResponse.success(programmeService.getProgrammeById(id)));
+    public ResponseEntity<ApiResponse<ProgrammeDto.Response>> getProgrammeById(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        ProgrammeDto.Response programme = programmeService.getProgrammeById(id);
+        teachingScope.assertSameCollege(user, programme.collegeId());
+        return ResponseEntity.ok(ApiResponse.success(programme));
     }
 
     @PostMapping
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Create a new programme")
-    public ResponseEntity<ApiResponse<ProgrammeDto.Response>> createProgramme(@Valid @RequestBody ProgrammeDto.CreateRequest request) {
+    public ResponseEntity<ApiResponse<ProgrammeDto.Response>> createProgramme(
+            @Valid @RequestBody ProgrammeDto.CreateRequest request,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        teachingScope.assertSameCollege(user, request.collegeId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(programmeService.createProgramme(request)));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Update an existing programme")
-    public ResponseEntity<ApiResponse<ProgrammeDto.Response>> updateProgramme(@PathVariable UUID id, @RequestBody ProgrammeDto.UpdateRequest request) {
+    public ResponseEntity<ApiResponse<ProgrammeDto.Response>> updateProgramme(
+            @PathVariable UUID id,
+            @RequestBody ProgrammeDto.UpdateRequest request,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        teachingScope.assertSameCollege(user, programmeService.getProgrammeById(id).collegeId());
         return ResponseEntity.ok(ApiResponse.success(programmeService.updateProgramme(id, request)));
     }
 }

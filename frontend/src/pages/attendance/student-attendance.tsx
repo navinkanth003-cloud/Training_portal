@@ -56,7 +56,7 @@ export const StudentAttendance: React.FC = () => {
     <div className="space-y-6">
       <PageHeader
         title="My attendance"
-        description={mine ? `${mine.summary.attendancePercentage}% • Present ${mine.breakdown.present}, Late ${mine.breakdown.late}, Absent ${mine.breakdown.absent}, Excused ${mine.breakdown.excused}. Present and Late count. Excused sessions stay out of the percentage.` : 'Your official attendance. You can ask for a correction. You cannot change the official mark yourself.'}
+        description={mine ? `${mine.summary.attendancePercentage}% • Present ${mine.breakdown.present}, Late ${mine.breakdown.late}, Absent ${mine.breakdown.absent}, Excused ${mine.breakdown.excused}` : undefined}
       />
       <Banner error={error} notice={notice} />
       {loading && <p className="text-sm text-muted-foreground">Loading attendance…</p>}

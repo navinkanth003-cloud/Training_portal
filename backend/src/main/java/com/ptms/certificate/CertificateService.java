@@ -40,11 +40,17 @@ public class CertificateService {
     private final AuditService auditService;
 
     @Transactional(readOnly = true)
-    public Eligibility check(UUID studentId, UUID programmeId) {
+    public Eligibility check(UUID studentId, UUID programmeId, UUID collegeId) {
         Student student = studentRepository.findById(studentId)
                 .orElseThrow(() -> new ResourceNotFoundException("Student not found"));
         Programme programme = programmeRepository.findById(programmeId)
                 .orElseThrow(() -> new ResourceNotFoundException("Programme not found"));
+        if (collegeId != null) {
+            if (student.getCollege() == null || !collegeId.equals(student.getCollege().getId())
+                    || programme.getCollege() == null || !collegeId.equals(programme.getCollege().getId())) {
+                throw new BusinessException("That record is outside your college");
+            }
+        }
         var settings = settingsService.current();
         var enrolment = enrolmentRepository.findByStudentIdAndStatus(studentId, "ACTIVE");
         if (enrolment.isEmpty() || !enrolment.get().getBatch().getProgramme().getId().equals(programmeId)) {
@@ -70,8 +76,8 @@ public class CertificateService {
     }
 
     @Transactional
-    public CertificateView issue(UUID studentId, UUID programmeId, UUID actorId) {
-        Eligibility eligibility = check(studentId, programmeId);
+    public CertificateView issue(UUID studentId, UUID programmeId, UUID actorId, UUID collegeId) {
+        Eligibility eligibility = check(studentId, programmeId, collegeId);
         if (eligibility.certificate() != null) {
             return eligibility.certificate();
         }

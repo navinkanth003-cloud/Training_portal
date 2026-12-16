@@ -163,7 +163,7 @@ export const CurriculumListPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Curriculum" description={canEdit ? 'Trainers and admins can add, edit, and delete days. Students can read the plan.' : 'The 30-hour beginner communication skills plan. You can read it. Changes are made by your trainer or an admin.'}>
+      <PageHeader title="Curriculum">
         {canManage && <Button variant="outline" size="sm" onClick={() => setProgrammeOpen(true)}>New programme</Button>}
         {canManage && <Button variant="outline" size="sm" onClick={publish} disabled={!programmeId}>Publish</Button>}
         {canEdit && <Button size="sm" onClick={() => { setEditingId(''); setForm({ dayNumber: String(modules.length + 1), title: '', objectives: '', teachingNotes: '' }); setOpen(true); }} disabled={!programmeId}><Plus className="mr-2 h-4 w-4" /> Add day</Button>}
@@ -177,7 +177,7 @@ export const CurriculumListPage: React.FC = () => {
         </Select>
         <Badge variant="outline">{modules.length} days</Badge>
       </div>
-      {modules.length === 0 && <p className="text-sm text-muted-foreground">This programme has no days yet. Add the first day.</p>}
+      {modules.length === 0 && <p className="text-sm text-muted-foreground">This programme has no days yet.</p>}
       <div className="grid gap-4 md:grid-cols-2">
         {modules.map((moduleRow) => (
           <Card key={moduleRow.id}>

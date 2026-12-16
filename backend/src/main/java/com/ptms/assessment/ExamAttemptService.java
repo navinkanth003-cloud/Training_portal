@@ -232,6 +232,8 @@ public class ExamAttemptService {
         for (AssessmentQuestion question : ordered(attempt)) {
             AssessmentAnswer answer = stored.stream().filter(item -> item.getQuestion().getId().equals(question.getId())).findFirst().orElse(null);
             List<String> options = optionsFor(question);
+            boolean hasImage = question.getImageKey() != null && !question.getImageKey().isBlank();
+            boolean hasAudio = question.getAudioKey() != null && !question.getAudioKey().isBlank();
             questions.add(new AssessmentDto.PaperQuestion(
                     question.getId(),
                     question.getQuestionText(),
@@ -240,7 +242,11 @@ public class ExamAttemptService {
                     question.getMarks(),
                     answer == null ? null : answer.getAnswerText(),
                     answer == null ? null : answer.getFileName(),
-                    marked.contains(question.getId().toString())
+                    marked.contains(question.getId().toString()),
+                    hasImage,
+                    hasImage ? imageData(question) : null,
+                    hasAudio,
+                    hasAudio ? audioData(question) : null
             ));
         }
         return new AssessmentDto.ExamPaper(
@@ -258,6 +264,26 @@ public class ExamAttemptService {
                 template.getCreatedByUser() != null ? template.getCreatedByUser().getFullName() : null,
                 questions
         );
+    }
+
+    private String audioData(AssessmentQuestion question) {
+        try {
+            String name = question.getAudioName() == null ? "question.mp3" : question.getAudioName();
+            byte[] bytes = java.nio.file.Files.readAllBytes(fileStorageService.resolve(question.getAudioKey()));
+            return "data:" + fileStorageService.mediaType(name) + ";base64," + java.util.Base64.getEncoder().encodeToString(bytes);
+        } catch (Exception ex) {
+            return null;
+        }
+    }
+
+    private String imageData(AssessmentQuestion question) {
+        try {
+            String name = question.getImageName() == null ? "question.png" : question.getImageName();
+            byte[] bytes = java.nio.file.Files.readAllBytes(fileStorageService.resolve(question.getImageKey()));
+            return "data:" + fileStorageService.mediaType(name) + ";base64," + java.util.Base64.getEncoder().encodeToString(bytes);
+        } catch (Exception ex) {
+            return null;
+        }
     }
 
     private List<AssessmentQuestion> ordered(AssessmentAttempt attempt) {

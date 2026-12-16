@@ -43,6 +43,12 @@ public class Assignment extends BaseEntity {
     @Column(name = "prompt_audio_key", length = 500)
     private String promptAudioKey;
 
+    @Column(name = "prompt_image_name")
+    private String promptImageName;
+
+    @Column(name = "prompt_image_key", length = 500)
+    private String promptImageKey;
+
     @Column(name = "due_at")
     private LocalDateTime dueAt;
 

@@ -2,6 +2,7 @@ package com.ptms.attendance;
 
 import com.ptms.auth.CustomUserDetails;
 import com.ptms.common.ApiResponse;
+import com.ptms.common.TeachingScope;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -22,6 +23,7 @@ import java.util.UUID;
 public class AttendanceController {
 
     private final AttendanceService attendanceService;
+    private final TeachingScope teachingScope;
 
     @GetMapping("/me")
     @PreAuthorize("hasRole('STUDENT')")
@@ -76,14 +78,16 @@ public class AttendanceController {
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
         UUID userId = userDetails != null ? userDetails.getUserId() : null;
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.approveCorrection(id, approve, decisionNote, userId)));
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.approveCorrection(id, approve, decisionNote, userId, teachingScope.allowedBatchIds(userDetails))));
     }
 
     @GetMapping("/corrections/pending")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Get pending attendance correction requests")
-    public ResponseEntity<ApiResponse<List<AttendanceDto.CorrectionResponse>>> getPendingCorrections() {
-        return ResponseEntity.ok(ApiResponse.success(attendanceService.getPendingCorrections()));
+    public ResponseEntity<ApiResponse<List<AttendanceDto.CorrectionResponse>>> getPendingCorrections(
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        return ResponseEntity.ok(ApiResponse.success(attendanceService.getPendingCorrections(teachingScope.allowedBatchIds(user))));
     }
 
     @GetMapping("/students/{studentId}/summary")

@@ -93,7 +93,6 @@ export const StudentImportPage: React.FC = () => {
       <Banner error={error} />
       <PageHeader
         title="Student Bulk Onboarding"
-        description="Upload CSV or Excel (.xlsx) file containing 400 students to auto-create credentials and profiles."
       >
         <Button variant="outline" size="sm" onClick={downloadTemplate}>
           <Download className="mr-2 h-4 w-4" /> Download Import Template
@@ -110,10 +109,7 @@ export const StudentImportPage: React.FC = () => {
           <CardContent className="space-y-4">
             <div className="border-2 border-dashed rounded-xl p-8 text-center flex flex-col items-center justify-center hover:bg-muted/40 transition-colors">
               <UploadCloud className="h-12 w-12 text-muted-foreground mb-3" />
-              <p className="text-sm font-semibold">Select student spreadsheet file</p>
-              <p className="text-xs text-muted-foreground mt-1 mb-4">
-                Drag and drop or browse from your computer
-              </p>
+              <p className="mb-4 text-sm font-semibold">Select student spreadsheet file</p>
               <input
                 type="file"
                 accept=".csv, application/vnd.openxmlformats-officedocument.spreadsheetml.sheet, application/vnd.ms-excel"

@@ -49,12 +49,12 @@ const StaffFeedbackDashboard: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Feedback" description="What students wrote about the classes you handle. A trainer sees feedback for their own batches." />
+      <PageHeader title="Feedback" />
       <Banner error={error} />
       <div className="grid gap-4 md:grid-cols-3">
-        <StatCard title="Responses" value={visible.length} description="In the current filter" icon={MessageSquare} />
-        <StatCard title="Session rating" value={average(visible.map((row) => row.rating))} description="Out of 5" icon={Star} />
-        <StatCard title="Trainer rating" value={average(visible.map((row) => row.trainerRating).filter((value): value is number => value != null))} description="Out of 5" icon={Star} />
+        <StatCard title="Responses" value={visible.length} icon={MessageSquare} />
+        <StatCard title="Session rating" value={average(visible.map((row) => row.rating))} icon={Star} />
+        <StatCard title="Trainer rating" value={average(visible.map((row) => row.trainerRating).filter((value): value is number => value != null))} icon={Star} />
       </div>
       <Select value={sessionId} onValueChange={setSessionId}>
         <SelectTrigger className="w-80"><SelectValue /></SelectTrigger>

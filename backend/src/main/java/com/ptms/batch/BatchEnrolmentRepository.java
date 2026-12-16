@@ -14,6 +14,7 @@ public interface BatchEnrolmentRepository extends JpaRepository<BatchEnrolment, 
     List<BatchEnrolment> findByBatchIdAndStatus(UUID batchId, String status);
     List<BatchEnrolment> findByBatchId(UUID batchId);
     Optional<BatchEnrolment> findByStudentIdAndStatus(UUID studentId, String status);
+    List<BatchEnrolment> findAllByStudentIdAndStatus(UUID studentId, String status);
     Optional<BatchEnrolment> findByBatchIdAndStudentIdAndStatus(UUID batchId, UUID studentId, String status);
 
     @Query("SELECT COUNT(be) FROM BatchEnrolment be WHERE be.batch.id = :batchId AND be.status = 'ACTIVE'")

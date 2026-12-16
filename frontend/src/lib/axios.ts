@@ -8,7 +8,7 @@ export const apiClient = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  timeout: 30000,
+  timeout: 120000,
 });
 
 let isRefreshing = false;
@@ -36,7 +36,7 @@ apiClient.interceptors.request.use(
       config.headers.Authorization = `Bearer ${token}`;
     }
     if (typeof FormData !== 'undefined' && config.data instanceof FormData && config.headers) {
-      delete config.headers['Content-Type'];
+      config.headers.delete('Content-Type');
     }
     return config;
   },

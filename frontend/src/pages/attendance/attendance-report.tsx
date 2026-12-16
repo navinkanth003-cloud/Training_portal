@@ -106,7 +106,7 @@ const StaffAttendanceReport: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Attendance" description={report ? `${report.totalStudents} students • ${report.totalSessionsConducted} sessions • ${Number(report.overallAttendanceRate).toFixed(1)}% overall` : 'Loading the attendance register.'}>
+      <PageHeader title="Attendance" description={report ? `${report.totalStudents} students • ${report.totalSessionsConducted} sessions • ${Number(report.overallAttendanceRate).toFixed(1)}% overall` : undefined}>
         <Button variant="outline" size="sm" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export CSV</Button>
         <Link to="/attendance/mark"><Button size="sm">Mark a session</Button></Link>
       </PageHeader>
@@ -145,7 +145,7 @@ const StaffAttendanceReport: React.FC = () => {
           <div className="grid gap-2 sm:grid-cols-3">
             <div className="sm:col-span-3">
               <Label>Record to correct</Label>
-              {rows.length === 0 && <p className="mt-1 text-sm text-muted-foreground">Load a session first. The students in that register appear here.</p>}
+              {rows.length === 0 && <p className="mt-1 text-sm text-muted-foreground">No register loaded.</p>}
               {rows.length > 0 && (
                 <div className="mt-1 max-h-48 space-y-1 overflow-y-auto rounded-md border p-2">
                   {rows.map((row) => (

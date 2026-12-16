@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PageHeader } from '@/components/shared/page-header';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Banner } from '@/components/shared/banner';
@@ -88,7 +88,7 @@ export const CollegeDashboard: React.FC = () => {
         title={collegeName || 'College operations'}
         description={programme
           ? `${programme.name}${programme.startDate ? ` · ${formatDay(programme.startDate)}` : ''}${programme.endDate ? ` to ${formatDay(programme.endDate)}` : ''}`
-          : 'Training activity for this college.'}
+          : undefined}
       >
         <Button asChild size="sm" variant="outline"><Link to="/students/import">Import students</Link></Button>
         <Button asChild size="sm"><Link to="/timetable">Schedule a session</Link></Button>
@@ -108,10 +108,9 @@ export const CollegeDashboard: React.FC = () => {
           <Card>
             <CardHeader>
               <CardTitle>Needs attention</CardTitle>
-              <CardDescription>Low attendance, unscored work, corrections, and open support for this college’s records.</CardDescription>
             </CardHeader>
             <CardContent>
-              <WorkList empty="Nothing in the college queue needs a decision right now.">
+              <WorkList empty="Nothing needs a decision.">
                 {defaulters.slice(0, 4).map((student) => (
                   <WorkRow
                     key={student.registerNumber}
@@ -121,9 +120,9 @@ export const CollegeDashboard: React.FC = () => {
                     tone="warning"
                   />
                 ))}
-                {waiting > 0 && <WorkRow href="/assignments" title={`${waiting} submission${waiting === 1 ? '' : 's'} waiting for a score`} detail="Trainers still need to evaluate this work" tone="warning" />}
-                {corrections > 0 && <WorkRow href="/attendance" title={`${corrections} attendance correction${corrections === 1 ? '' : 's'} pending`} detail="These wait for a vendor decision" tone="warning" />}
-                {openTickets > 0 && <WorkRow href="/support" title={`${openTickets} open support request${openTickets === 1 ? '' : 's'}`} detail="Read and reply from Support" />}
+                {waiting > 0 && <WorkRow href="/assignments" title={`${waiting} submission${waiting === 1 ? '' : 's'} waiting for a score`} detail="" tone="warning" />}
+                {corrections > 0 && <WorkRow href="/attendance" title={`${corrections} attendance correction${corrections === 1 ? '' : 's'} pending`} detail="" tone="warning" />}
+                {openTickets > 0 && <WorkRow href="/support" title={`${openTickets} open support request${openTickets === 1 ? '' : 's'}`} detail="" />}
               </WorkList>
             </CardContent>
           </Card>
@@ -132,7 +131,6 @@ export const CollegeDashboard: React.FC = () => {
             <Card>
               <CardHeader>
                 <CardTitle>Batches</CardTitle>
-                <CardDescription>Attendance and sessions completed against the timetable.</CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 {batches.length === 0 && <p className="text-sm text-muted-foreground">No batch is recorded for this college yet.</p>}
@@ -156,7 +154,6 @@ export const CollegeDashboard: React.FC = () => {
               <CardHeader className="flex flex-row items-center justify-between gap-3">
                 <div>
                   <CardTitle>Upcoming timetable</CardTitle>
-                  <CardDescription>Next sessions that are still to be delivered.</CardDescription>
                 </div>
                 <Button asChild size="sm" variant="outline"><Link to="/timetable">Open timetable</Link></Button>
               </CardHeader>

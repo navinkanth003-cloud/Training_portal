@@ -16,18 +16,25 @@ export const AuditPage: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Audit log" description="Recent account, import, attendance, and evaluation actions." />
+      <PageHeader title="Audit log" />
       <Banner error={error} />
-      <Card>
-        <CardContent className="space-y-2 p-4">
-          {rows.length === 0 && <p className="text-sm text-muted-foreground">No audited actions yet. Imports, evaluations, password changes, and attendance decisions appear here.</p>}
-          {rows.map((row) => {
-            let detail = row.detail || '';
-            try { detail = JSON.parse(detail).detail || detail; } catch { /* keep the stored text */ }
-            return <p key={row.id} className="text-sm">{row.createdAt?.replace('T', ' ').slice(0, 16)} • {row.actor} • {row.action}{detail ? ` • ${detail}` : ''}</p>;
-          })}
-        </CardContent>
-      </Card>
+      <div className="space-y-3">
+        {rows.length === 0 && <p className="text-sm text-muted-foreground">No audited actions yet.</p>}
+        {rows.map((row) => {
+          let detail = row.detail || '';
+          try { detail = JSON.parse(detail).detail || detail; } catch { /* keep the stored text */ }
+          return (
+            <Card key={row.id}>
+              <CardContent className="space-y-1 p-4 text-sm">
+                <p className="text-xs text-muted-foreground">{row.createdAt?.replace('T', ' ').slice(0, 16)}</p>
+                <p className="break-words font-medium">{row.action}</p>
+                <p className="break-words text-muted-foreground">{row.actor}</p>
+                {detail && <p className="whitespace-pre-wrap break-words">{detail}</p>}
+              </CardContent>
+            </Card>
+          );
+        })}
+      </div>
     </div>
   );
 };

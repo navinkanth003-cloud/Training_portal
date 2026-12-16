@@ -85,14 +85,23 @@ public class StudentController {
     @PostMapping
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Create a single student record")
-    public ResponseEntity<ApiResponse<StudentDto.Response>> createStudent(@Valid @RequestBody StudentDto.CreateRequest request) {
+    public ResponseEntity<ApiResponse<StudentDto.Response>> createStudent(
+            @Valid @RequestBody StudentDto.CreateRequest request,
+            @AuthenticationPrincipal com.ptms.auth.CustomUserDetails user
+    ) {
+        teachingScope.assertSameCollege(user, request.collegeId());
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.success(studentService.createStudent(request)));
     }
 
     @PutMapping("/{id}")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN')")
     @Operation(summary = "Update student details")
-    public ResponseEntity<ApiResponse<StudentDto.Response>> updateStudent(@PathVariable UUID id, @RequestBody StudentDto.UpdateRequest request) {
+    public ResponseEntity<ApiResponse<StudentDto.Response>> updateStudent(
+            @PathVariable UUID id,
+            @RequestBody StudentDto.UpdateRequest request,
+            @AuthenticationPrincipal com.ptms.auth.CustomUserDetails user
+    ) {
+        studentService.getStudentById(id, teachingScope.allowedBatchIds(user));
         return ResponseEntity.ok(ApiResponse.success(studentService.updateStudent(id, request)));
     }
 
@@ -101,8 +110,10 @@ public class StudentController {
     @Operation(summary = "Check an import file without creating accounts")
     public ResponseEntity<ApiResponse<StudentDto.ImportPreview>> previewImport(
             @RequestParam("collegeId") UUID collegeId,
-            @RequestParam("file") MultipartFile file
+            @RequestParam("file") MultipartFile file,
+            @AuthenticationPrincipal com.ptms.auth.CustomUserDetails user
     ) {
+        teachingScope.assertSameCollege(user, collegeId);
         return ResponseEntity.ok(ApiResponse.success(studentService.previewImport(collegeId, file)));
     }
 
@@ -114,6 +125,7 @@ public class StudentController {
             @RequestParam("file") MultipartFile file,
             @AuthenticationPrincipal CustomUserDetails userDetails
     ) {
+        teachingScope.assertSameCollege(userDetails, collegeId);
         UUID actorId = userDetails != null ? userDetails.getUserId() : null;
         return ResponseEntity.ok(ApiResponse.success("Import processed successfully", studentService.importStudents(collegeId, file, actorId)));
     }

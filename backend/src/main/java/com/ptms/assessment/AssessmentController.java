@@ -124,6 +124,53 @@ public class AssessmentController {
         return "audio/webm";
     }
 
+    @PostMapping("/questions/{id}/image")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
+    @Operation(summary = "Save the image for an image question")
+    public ResponseEntity<ApiResponse<Void>> saveQuestionImage(
+            @PathVariable UUID id,
+            @RequestParam MultipartFile file,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        assessmentService.saveQuestionImage(id, file, teachingScope.allowedBatchIds(user));
+        return ResponseEntity.ok(ApiResponse.success("Saved", null));
+    }
+
+    @GetMapping("/questions/{id}/image")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
+    @Operation(summary = "Open the image on a question")
+    public ResponseEntity<Resource> questionImage(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        boolean student = user != null && user.getAuthorities().stream().anyMatch(authority -> "ROLE_STUDENT".equals(authority.getAuthority()));
+        AssessmentService.Download download = assessmentService.questionImage(id, user != null ? user.getUserId() : null, student, teachingScope.allowedBatchIds(user));
+        String safe = download.fileName() == null ? "question.png" : download.fileName().replace("\"", "");
+        String type = safe.toLowerCase().endsWith(".png") ? "image/png" : safe.toLowerCase().endsWith(".gif") ? "image/gif" : safe.toLowerCase().endsWith(".webp") ? "image/webp" : "image/jpeg";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + safe + "\"")
+                .contentType(MediaType.parseMediaType(type))
+                .body(new FileSystemResource(download.path()));
+    }
+
+    @GetMapping("/questions/{id}/audio")
+    @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER', 'STUDENT')")
+    @Operation(summary = "Play the audio on a listening question")
+    public ResponseEntity<Resource> questionAudio(
+            @PathVariable UUID id,
+            @AuthenticationPrincipal CustomUserDetails user
+    ) {
+        boolean student = user != null && user.getAuthorities().stream().anyMatch(authority -> "ROLE_STUDENT".equals(authority.getAuthority()));
+        AssessmentService.Download download = assessmentService.questionAudio(id, user != null ? user.getUserId() : null, student, teachingScope.allowedBatchIds(user));
+        String safe = download.fileName() == null ? "question.mp3" : download.fileName().replace("\"", "");
+        String lower = safe.toLowerCase();
+        String type = lower.endsWith(".wav") ? "audio/wav" : lower.endsWith(".ogg") ? "audio/ogg" : lower.endsWith(".m4a") ? "audio/mp4" : lower.endsWith(".webm") ? "audio/webm" : "audio/mpeg";
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + safe + "\"")
+                .contentType(MediaType.parseMediaType(type))
+                .body(new FileSystemResource(download.path()));
+    }
+
     @PostMapping("/templates/{id}/questions")
     @PreAuthorize("hasAnyRole('VENDOR_ADMIN', 'COLLEGE_ADMIN', 'TEACHER')")
     @Operation(summary = "Add a question to an assessment")

@@ -6,8 +6,11 @@ import com.ptms.organization.Organization;
 import com.ptms.organization.OrganizationRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+
+import java.util.List;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.UUID;
@@ -20,7 +23,10 @@ public class CollegeService {
     private final OrganizationRepository organizationRepository;
 
     @Transactional(readOnly = true)
-    public Page<CollegeDto.Response> getAllColleges(Pageable pageable) {
+    public Page<CollegeDto.Response> getAllColleges(Pageable pageable, UUID onlyId) {
+        if (onlyId != null) {
+            return new PageImpl<>(List.of(getCollegeById(onlyId)), pageable, 1);
+        }
         return collegeRepository.findAll(pageable).map(this::mapToResponse);
     }
 

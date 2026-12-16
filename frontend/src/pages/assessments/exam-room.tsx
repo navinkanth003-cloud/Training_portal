@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Input } from '@/components/ui/input';
-import { VoiceRecorder } from '@/components/shared/voice-recorder';
+import { RemoteImage, VoiceRecorder } from '@/components/shared/voice-recorder';
 import { apiClient } from '@/lib/axios';
 import { apiSend, getErrorMessage } from '@/lib/api';
 
@@ -24,6 +24,10 @@ export interface PaperQuestion {
   savedAnswer?: string | null;
   fileName?: string | null;
   markedForReview?: boolean;
+  hasImage?: boolean;
+  imageData?: string | null;
+  hasAudio?: boolean;
+  audioData?: string | null;
 }
 
 export interface ExamPaper {
@@ -205,6 +209,13 @@ export const ExamRoom: React.FC<{ paper: ExamPaper; onClose: (message: string) =
           <div className="mx-auto max-w-3xl">
           <p className="text-sm text-muted-foreground">Question {index + 1} of {questions.length} • {question.marks ?? 0} marks</p>
           <h2 className="mt-2 text-lg font-semibold">{question.questionText}</h2>
+          {(question.imageData || question.hasImage || question.questionType === 'IMAGE') && (
+            <div className="mt-4">
+              {question.imageData
+                ? <img src={question.imageData} alt={question.questionText} className="max-h-80 w-full rounded-md border object-contain" />
+                : <RemoteImage url={`/assessments/questions/${question.id}/image`} alt={question.questionText} />}
+            </div>
+          )}
           <div className="mt-4 grid gap-2">
             {question.questionType === 'MCQ' || question.questionType === 'TRUE_FALSE' ? choices.map((choice) => (
               <button key={choice} type="button" className={`rounded-md border px-3 py-3 text-left text-sm ${drafts[question.id] === choice ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-muted'}`} onClick={() => { setDrafts({ ...drafts, [question.id]: choice }); void persist(question.id, choice); }}>{choice}</button>
@@ -215,7 +226,15 @@ export const ExamRoom: React.FC<{ paper: ExamPaper; onClose: (message: string) =
                 <button key={choice} type="button" className={`rounded-md border px-3 py-3 text-left text-sm ${selectedMany.includes(choice) ? 'border-primary bg-primary/10 font-medium' : 'hover:bg-muted'}`} onClick={() => { const value = JSON.stringify(next); setDrafts({ ...drafts, [question.id]: value }); void persist(question.id, value); }}>{selectedMany.includes(choice) ? 'Selected • ' : ''}{choice}</button>
               );
             }) : null}
-            {(question.questionType === 'SHORT_ANSWER' || question.questionType === 'PARAGRAPH') && (
+            {question.questionType === 'LISTEN' && (
+              <div className="grid gap-3">
+                {question.audioData
+                  ? <audio controls src={question.audioData} className="w-full" />
+                  : <p className="text-sm text-muted-foreground">The listening clip could not be loaded.</p>}
+                <Textarea rows={4} placeholder="Write your answer" value={drafts[question.id] || ''} onChange={(event) => setDrafts({ ...drafts, [question.id]: event.target.value })} onBlur={() => void persist(question.id, drafts[question.id] || '')} />
+              </div>
+            )}
+            {(question.questionType === 'SHORT_ANSWER' || question.questionType === 'PARAGRAPH' || question.questionType === 'IMAGE') && (
               <Textarea rows={question.questionType === 'SHORT_ANSWER' ? 3 : 8} value={drafts[question.id] || ''} onChange={(event) => setDrafts({ ...drafts, [question.id]: event.target.value })} onBlur={() => void persist(question.id, drafts[question.id] || '')} />
             )}
             {question.questionType === 'FILE' && (
@@ -277,7 +296,7 @@ export const ExamRoom: React.FC<{ paper: ExamPaper; onClose: (message: string) =
           <div className="grid grid-cols-5 gap-2">
             {questions.map((item, itemIndex) => {
               const state = review[item.id] ? 'Review' : answered(item, drafts[item.id] || '') ? 'Answered' : visited[item.id] ? 'Seen' : 'New';
-              const locked = sequential && itemIndex > index;
+              const locked = sequential && itemIndex !== index;
               const tone = itemIndex === index
                 ? 'border-primary bg-primary text-primary-foreground'
                 : review[item.id]

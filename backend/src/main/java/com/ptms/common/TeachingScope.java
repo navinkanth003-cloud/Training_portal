@@ -26,8 +26,8 @@ public class TeachingScope {
 
     /**
      * Null means the caller may see every batch. An empty set means they may see none.
-     * Trainers are limited to batches on their timetable. Students are limited to their active batch.
-     * The admin is unrestricted. Older college-admin accounts are treated the same way.
+     * General Admin may see every batch. Trainers are limited to batches on their timetable.
+     * Students are limited to their active batches.
      */
     @Transactional(readOnly = true)
     public Set<UUID> allowedBatchIds(CustomUserDetails user) {
@@ -38,17 +38,33 @@ public class TeachingScope {
             var trainer = teacherRepository.findByUserId(user.getUserId())
                     .orElseThrow(() -> new ResourceNotFoundException("Teacher profile not found"));
             Set<UUID> ids = new LinkedHashSet<>();
-            sessionRepository.findByTeacherId(trainer.getId()).forEach(session -> ids.add(session.getBatch().getId()));
+            sessionRepository.findByTeacherId(trainer.getId()).forEach(session -> {
+                if (session.getBatch() != null) ids.add(session.getBatch().getId());
+            });
             return ids;
         }
         if (hasRole(user, "ROLE_STUDENT")) {
             Set<UUID> ids = new LinkedHashSet<>();
-            studentRepository.findByUserId(user.getUserId()).flatMap(student ->
-                    enrolmentRepository.findByStudentIdAndStatus(student.getId(), "ACTIVE")
-            ).ifPresent(enrolment -> ids.add(enrolment.getBatch().getId()));
+            studentRepository.findByUserId(user.getUserId()).ifPresent(student ->
+                    enrolmentRepository.findAllByStudentIdAndStatus(student.getId(), "ACTIVE")
+                            .forEach(enrolment -> {
+                                if (enrolment.getBatch() != null) ids.add(enrolment.getBatch().getId());
+                            })
+            );
             return ids;
         }
         return null;
+    }
+
+    public UUID requiredCollege(CustomUserDetails user) {
+        return null;
+    }
+
+    public void assertSameCollege(CustomUserDetails user, UUID collegeId) {
+        UUID limit = requiredCollege(user);
+        if (limit != null && (collegeId == null || !limit.equals(collegeId))) {
+            throw new BusinessException("That record is outside your college");
+        }
     }
 
     public void assertBatch(Set<UUID> allowed, UUID batchId) {
